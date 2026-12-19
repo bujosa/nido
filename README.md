@@ -33,7 +33,7 @@ Press **⌘L** to switch between the Library and the compact menu. Your search, 
   <img src="docs/images/editor.png" width="32%" alt="Snippet editor with a title, project, format and highlighted Onza code">
 </p>
 
-> Nido 0.6.0 requires macOS 14 or later. To [build from source](#build), install the Onza compiler separately.
+> Nido 0.6.1 requires macOS 14 or later. To [build from source](#build), install the Onza compiler separately.
 
 ## Get started
 
@@ -58,7 +58,7 @@ Nido builds cards locally from the address. GitHub, Figma, YouTube and Google Do
 
 Choose **+ New** or press ⌘N. In **Code**, new items start with the Onza format. Enter a title of up to 100 characters, choose an optional project, and select a format. The editor counts characters for text and lines for code. Shorter snippets show line numbers, with syntax highlighting for Onza. Images and file references keep their original content when you edit their title or project.
 
-Press ⌘Return to save. If you press Escape or choose **Cancel** after changing an item, choose **Keep editing** to continue or **Discard** to leave the editor. Switch between the compact and full layouts with ⌘L while editing. Nido follows the macOS Reduce Motion setting for interface animations.
+Press ⌘Return to save. Escape hides Nido and keeps your draft in memory while the app is running. Click the menu bar icon to resume editing. If you choose **Cancel** after changing an item, select **Keep editing** to continue or **Discard** to leave the editor. Switch between the compact and full layouts with ⌘L while editing. Nido follows the macOS Reduce Motion setting for interface animations.
 
 ## Browse and search
 
@@ -79,7 +79,7 @@ In a saved item's preview, choose **Link** and search for another saved item, in
 
 ## Delete a clip or clear History
 
-Click the trash icon on any row in the menu or Library. You can also swipe left with two fingers or drag the row to the left with a mouse to reveal **Delete**. Swipe back or press Escape to hide it. A swipe alone never deletes anything.
+Click the trash icon on any row in the menu or Library. You can also swipe left with two fingers or drag the row to the left with a mouse to reveal **Delete**. Swipe back to hide the action. Escape hides the entire window. A swipe alone never deletes anything.
 
 Check the preview or title, then choose **Delete** or **Cancel**. Deleting a History entry preserves saved copies. Deleting a saved item removes its links and leaves other items, projects and separate History entries intact.
 
@@ -101,7 +101,7 @@ Nido removes its local PNG when the last reference in History or Saved goes away
 | Space on a menu row | Preview the item |
 | ⌫ on a focused row | Ask to delete that clip or saved item |
 | ⌘Return | Save in the editor |
-| Escape | Go back, clear search or close the panel |
+| Escape | Hide the menu or Library in one press, even while searching or editing |
 
 ## Quick Menu
 
@@ -111,7 +111,7 @@ Turn on **Use Quick Menu by default** in Settings or the Quick Menu to swap the 
 
 ## Memory and storage
 
-The menu bar process watches the clipboard and owns all library writes. Opening the panel launches NidoUI, which hosts the Onza interface in WebKit. Both layouts share one page. The processes communicate over two private pipes. The interface reads the local index after each confirmed atomic write.
+The menu bar process watches the clipboard and owns all library writes. Opening the panel launches NidoUI, which hosts the Onza interface in WebKit. Both layouts share one page. The processes communicate over two private pipes. The interface reads the local index after each confirmed atomic write. Copying a clip or opening a link skips this read. Image previews load one at a time off the main thread.
 
 Closing the last window releases the interface after about 1.5 seconds. An open editor stays in memory to preserve the draft. Save or cancel it before closing to release the interface. Minimizing keeps the window loaded. Quitting Nido stops capture and discards unsaved drafts.
 

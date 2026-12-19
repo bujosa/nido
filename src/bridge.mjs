@@ -11,6 +11,11 @@ function signal(opened) {
 }
 window.addEventListener("clips-changed", () => signal(false));
 
+// Copy and open-link only need to acknowledge the requesting window.
+export function perform(action, id) {
+  return window.webkit.messageHandlers.clips.postMessage({ action, id });
+}
+
 export function next_change() {
   if (pending !== null) {
     const opened = pending;
@@ -29,6 +34,9 @@ export async function transact(action, id, name, body, language, limit, project 
     action, id, name, body, language, limit, project, otherID
   });
   if (action === "dismiss" || action === "quit") return;
+  if (action === "expand" || action === "compact") {
+    document.querySelectorAll(".copy[title]").forEach(button => button.removeAttribute("title"));
+  }
   suggestions.replaceChildren(...result.projects.map(name => new Option(name, name)));
   return result;
 }
@@ -195,9 +203,9 @@ document.addEventListener("keydown", event => {
   const { key, metaKey, target } = event;
   const search = control("search");
   let button;
-  if (key === "Escape" && revealedRow()) {
+  if ((key === "Escape" && !metaKey && !event.shiftKey) || (metaKey && key === "w")) {
     event.preventDefault();
-    closeRow();
+    if (!event.repeat) transact("dismiss", "", "", "", "", 0);
     return;
   }
   if ((key === "Backspace" || key === "Delete") && target.matches(".copy")) {
@@ -208,19 +216,7 @@ document.addEventListener("keydown", event => {
       return;
     }
   }
-  if (metaKey && key === "w") {
-    event.preventDefault();
-    transact("dismiss", "", "", "", "", 0);
-    return;
-  }
-  if (key === "Escape") {
-    button = control("back") || document.querySelector(".reset");
-    if (!button) {
-      event.preventDefault();
-      transact("dismiss", "", "", "", "", 0);
-      return;
-    }
-  } else if (metaKey) {
+  if (metaKey) {
     const field = search ?? control("link-search") ?? control("project-search");
     if (key === "f" && field) {
       field.focus();

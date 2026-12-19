@@ -1,12 +1,34 @@
 import AppKit
 import WebKit
 
-private final class MenuWindow: NSWindow {
+private final class NidoWindow: NSWindow {
   override var canBecomeKey: Bool { true }
+  var onDismiss: (() -> Void)?
+
+  // Handle Escape before WebKit, even during startup or with a search field focused.
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .keyDown, event.keyCode == 53,
+      event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
+      (firstResponder as? NSTextInputClient)?.hasMarkedText() != true,
+      let onDismiss
+    {
+      onDismiss()
+      return
+    }
+    super.sendEvent(event)
+  }
 }
 
 private final class Page: WKWebView {
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+// Decode one image at a time without holding up window events or keeping a cache.
+private actor PictureLoader {
+  func load(_ url: URL, thumbnail: Bool) throws -> Data {
+    try Task.checkCancellation()
+    return try autoreleasepool { try Library.picture(at: url, thumbnail: thumbnail) }
+  }
 }
 
 @main
@@ -28,6 +50,8 @@ final class NidoUI: NSObject, NSApplicationDelegate, NSWindowDelegate, WKURLSche
   private var generation: Int?
   private var sequence = 0
   private var pending: [Int: (Message) -> Void] = [:]
+  private let pictures = PictureLoader()
+  private var loads: [ObjectIdentifier: Task<Void, Never>] = [:]
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     pipe.disconnected = { NSApp.terminate(nil) }
@@ -47,7 +71,7 @@ final class NidoUI: NSObject, NSApplicationDelegate, NSWindowDelegate, WKURLSche
           NSApp.activate()
           window.makeKeyAndOrderFront(nil)
         } else {
-          window.close()
+          dismiss()
         }
         return
       }
@@ -90,11 +114,11 @@ final class NidoUI: NSObject, NSApplicationDelegate, NSWindowDelegate, WKURLSche
     let screen = NSScreen.screens.first { NSMouseInRect(anchor, $0.frame, false) } ?? NSScreen.main
     let available = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
     wide = expanded
-    let next: NSWindow
+    let next: NidoWindow
     if wide {
       let size = NSSize(
         width: min(1150, available.width - 48), height: min(750, available.height - 56))
-      next = NSWindow(
+      next = NidoWindow(
         contentRect: NSRect(origin: .zero, size: size),
         styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered,
         defer: false)
@@ -107,7 +131,7 @@ final class NidoUI: NSObject, NSApplicationDelegate, NSWindowDelegate, WKURLSche
       let height = min(588, available.height - 18)
       let x = max(available.minX + 7, min(anchor.x - 215, available.maxX - 437))
       let y = available.maxY - height - 7
-      next = MenuWindow(
+      next = NidoWindow(
         contentRect: NSRect(x: x, y: y, width: 430, height: height),
         styleMask: .borderless, backing: .buffered, defer: false)
       next.title = "Nido"
@@ -117,6 +141,8 @@ final class NidoUI: NSObject, NSApplicationDelegate, NSWindowDelegate, WKURLSche
       next.backgroundColor = .clear
       next.hasShadow = true
     }
+    next.onDismiss = { [weak self] in self?.dismiss() }
+    next.animationBehavior = .none
     next.isReleasedWhenClosed = false
     next.appearance = NSAppearance(named: .darkAqua)
     next.contentView = page
@@ -139,6 +165,7 @@ final class NidoUI: NSObject, NSApplicationDelegate, NSWindowDelegate, WKURLSche
   }
 
   func windowWillClose(_ notification: Notification) {
+    guard window === notification.object as? NSWindow else { return }
     window?.delegate = nil
     window?.contentView = nil
     window = nil
@@ -160,17 +187,22 @@ final class NidoUI: NSObject, NSApplicationDelegate, NSWindowDelegate, WKURLSche
     }
     // A private in-memory draft survives accidental dismissal. A new open
     // invalidates the idle message, even if it is already in transit.
-    page.evaluateJavaScript("Boolean(document.querySelector('.editor, .pending-draft'))") {
+    let closing = generation
+    page.evaluateJavaScript(
+      "Boolean(document.querySelector('.editor, .pending-draft, .page-remove-project'))"
+    ) {
       [weak self] editing, _ in
-      guard let self, self.window == nil, editing as? Bool != true else { return }
-      self.pipe.send(Message(action: "idle", request: self.generation))
+      guard let self, self.window == nil, self.generation == closing, editing as? Bool != true
+      else { return }
+      self.pipe.send(Message(action: "idle", request: closing))
     }
   }
 
   @objc private func quit() { pipe.send(Message(action: "quit")) }
 
   private func dismiss() {
-    window?.close()
+    guard let window else { return }
+    window.close()
     if let previousApp, !previousApp.isTerminated {
       NSApp.yieldActivation(to: previousApp)
       previousApp.activate(options: [])
@@ -192,33 +224,50 @@ final class NidoUI: NSObject, NSApplicationDelegate, NSWindowDelegate, WKURLSche
   func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
     do {
       guard let url = task.request.url, url.host == "local" else { throw URLError(.badURL) }
-      let bytes: Data
-      let mime: String
       let files = [
         "/index.html": "text/html", "/app.js": "text/javascript",
         "/extern/bridge.mjs": "text/javascript", "/styles.css": "text/css",
         "/onza.svg": "image/svg+xml", "/nido.svg": "image/svg+xml",
       ]
       if let type = files[url.path] {
-        bytes = try Data(contentsOf: Bundle.main.resourceURL!.appendingPathComponent(url.path))
-        mime = type
+        let bytes = try Data(contentsOf: Bundle.main.resourceURL!.appendingPathComponent(url.path))
+        respond(to: task, url: url, bytes: bytes, mime: type)
       } else if url.path.hasPrefix("/image/") || url.path.hasPrefix("/thumb/") {
-        bytes = try library.picture(
-          url.lastPathComponent, folder: folder, thumbnail: url.path.hasPrefix("/thumb/"))
-        mime = "image/png"
+        let file = try library.pictureURL(url.lastPathComponent, folder: folder)
+        let key = ObjectIdentifier(task)
+        loads[key] = Task { [weak self, pictures] in
+          defer { self?.loads[key] = nil }
+          do {
+            let bytes = try await pictures.load(file, thumbnail: url.path.hasPrefix("/thumb/"))
+            guard !Task.isCancelled, let self else { return }
+            // The clip may have been deleted while its thumbnail was decoding.
+            guard try self.library.pictureURL(url.lastPathComponent, folder: self.folder) == file
+            else {
+              throw URLError(.resourceUnavailable)
+            }
+            self.respond(to: task, url: url, bytes: bytes, mime: "image/png")
+          } catch {
+            if !Task.isCancelled { task.didFailWithError(error) }
+          }
+        }
       } else {
         throw URLError(.resourceUnavailable)
       }
-      task.didReceive(
-        URLResponse(
-          url: url, mimeType: mime, expectedContentLength: bytes.count,
-          textEncodingName: mime == "image/png" ? nil : "utf-8"))
-      task.didReceive(bytes)
-      task.didFinish()
     } catch { task.didFailWithError(error) }
   }
 
-  func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+  private func respond(to task: WKURLSchemeTask, url: URL, bytes: Data, mime: String) {
+    task.didReceive(
+      URLResponse(
+        url: url, mimeType: mime, expectedContentLength: bytes.count,
+        textEncodingName: mime == "image/png" ? nil : "utf-8"))
+    task.didReceive(bytes)
+    task.didFinish()
+  }
+
+  func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {
+    loads.removeValue(forKey: ObjectIdentifier(task))?.cancel()
+  }
 
   func userContentController(
     _ controller: WKUserContentController, didReceive message: WKScriptMessage,
@@ -248,13 +297,20 @@ final class NidoUI: NSObject, NSApplicationDelegate, NSWindowDelegate, WKURLSche
       request: sequence, id: id, name: args["name"] as? String, body: args["body"] as? String,
       language: args["language"] as? String, limit: args["limit"] as? Int,
       project: args["project"] as? String, otherID: args["otherID"] as? String)
-    pending[sequence] = { [weak self] response in
+    pending[sequence] = { [weak self, weak source = window] response in
       guard let self else {
         replyHandler(nil, "The library has closed.")
         return
       }
       if let failure = response.failure {
         replyHandler(nil, failure)
+        return
+      }
+      // Neither action mutates the library. A late reply must never close a new window.
+      if action == "copy" || action == "open-link" {
+        let current = source != nil && self.window === source
+        if current && action == "copy" && !self.wide { self.dismiss() }
+        replyHandler(current, nil)
         return
       }
       do {
@@ -268,7 +324,6 @@ final class NidoUI: NSObject, NSApplicationDelegate, NSWindowDelegate, WKURLSche
           self.library.snapshot(
             blocked: response.blocked ?? false,
             notice: response.notice ?? "", wide: self.wide, quick: response.quick ?? false), nil)
-        if action == "copy" && !self.wide { self.dismiss() }
       } catch {
         replyHandler(nil, "Nido couldn’t read the library on this Mac.")
       }

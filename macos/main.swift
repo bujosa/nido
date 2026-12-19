@@ -39,7 +39,7 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
     }
     status.button?.target = self
     status.button?.action = #selector(clicked)
-    status.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+    status.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
     updateStatus()
     let timer = Timer(
       timeInterval: 0.18, target: self, selector: #selector(poll),
@@ -113,7 +113,8 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
 
   @objc private func clicked() {
     let event = NSApp.currentEvent
-    let secondary = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
+    let secondary =
+      event?.type == .rightMouseDown || event?.modifierFlags.contains(.control) == true
     if secondary != quickPrimary { showQuickMenu() } else { show() }
   }
 
@@ -190,8 +191,7 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
 
   @objc private func show() {
     guard let button = status.button, let window = button.window else { return }
-    poll()
-    if blocked != clipboard.blocked { updateStatus() }
+    let active = NSWorkspace.shared.frontmostApplication
     if interface?.isRunning != true {
       do { try startInterface() } catch {
         let alert = NSAlert()
@@ -202,12 +202,18 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
       }
     }
     let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
-    let active = NSWorkspace.shared.frontmostApplication
+    if let pid = interface?.processIdentifier, let ui = NSRunningApplication(processIdentifier: pid)
+    {
+      NSApp.yieldActivation(to: ui)
+    }
     generation += 1
     channel?.send(
       Message(
         action: "open", request: generation, folder: clipboard.folder.path, x: frame.midX,
         y: frame.minY, owner: active?.processIdentifier))
+    // Start the panel before processing any large image still on the pasteboard.
+    poll()
+    if blocked != clipboard.blocked { updateStatus() }
   }
 
   private func startInterface() throws {

@@ -807,8 +807,8 @@ html, body, #app { height: 100%; overflow: hidden; background: #101721; color-sc
 }
 @media (prefers-reduced-motion: no-preference) {
   #app .item:not([data-dragging]) { scroll-behavior: smooth; }
-  #app .panel > :is(.content,.list,.unseen,.discard,.error) { animation: enter-pane .17s var(--ease); }
-  #app .panel .reader { animation: enter-preview .16s var(--ease); }
+  #app .panel > :is(.content,.unseen,.discard,.error) { animation: enter-pane .11s var(--ease); }
+  #app .panel .reader { animation: enter-preview .1s var(--ease); }
   #app .link-toggle[aria-pressed="true"], #app .primary.success { animation: confirm-action .2s var(--spring); }
   #app .item { transition: background-color .13s, box-shadow .13s; }
   #app .panel .item .preview { transition: opacity .12s, background-color .13s; }
