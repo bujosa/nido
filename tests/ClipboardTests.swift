@@ -245,5 +245,84 @@ struct ClipboardTests {
     precondition(FileManager.default.fileExists(atPath: url.path))
     print(
       "PASS thumbnail, saved image survives clearing, final asset removal preserves original files")
+
+    func capturePixel(_ red: UInt8) -> Clip {
+      frame.bitmapData![0] = red
+      frame.bitmapData![3] = 255
+      board.clearContents()
+      precondition(
+        board.setData(frame.representation(using: .png, properties: [:])!, forType: .png))
+      precondition(loaded.poll())
+      return loaded.library.recent[0]
+    }
+    func asset(_ clip: Clip) -> URL {
+      folder.appendingPathComponent(clip.image!.uuidString + ".png")
+    }
+    let red = capturePixel(255)
+    let black = capturePixel(0)
+    let repeated = capturePixel(255)
+    precondition(loaded.library.recent.map(\.image) == [red.image, black.image])
+    precondition(loaded.library.images.count == 2)
+    let change = board.changeCount
+    try loaded.update("remove", id: repeated.id.uuidString)
+    precondition(!FileManager.default.fileExists(atPath: asset(red).path))
+    precondition(FileManager.default.fileExists(atPath: asset(black).path))
+    precondition(loaded.library.recent.map(\.id) == [black.id])
+    precondition(!loaded.poll() && board.changeCount == change)
+    do {
+      _ = try loaded.picture(repeated.id.uuidString, thumbnail: true)
+      preconditionFailure("deleted thumbnail still available")
+    } catch is ClipError {}
+    try loaded.update("clear")
+    let cleared = try Clipboard(board: board, folder: folder)
+    precondition(cleared.library.recent.isEmpty && cleared.library.pendingImageRemovals == nil)
+    precondition(!cleared.poll() && board.changeCount == change)
+    let cleanFiles = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    precondition(Set(cleanFiles) == ["clips.json", url.lastPathComponent])
+    print("PASS exact image deduplication, individual History deletion, Clear and relaunch")
+
+    let evicted = capturePixel(64)
+    for n in 1...10 {
+      put("eviction \(n)")
+      precondition(loaded.poll())
+    }
+    precondition(!FileManager.default.fileExists(atPath: asset(evicted).path))
+    let blocked = capturePixel(192)
+    let target = asset(blocked)
+    let manager = FileManager.default
+    let unrelated = folder.appendingPathComponent(UUID().uuidString + ".png")
+    try manager.moveItem(at: target, to: unrelated)
+    // A directory at the expected path blocks unlink even when tests run as root.
+    try manager.createDirectory(at: target, withIntermediateDirectories: false)
+    try loaded.update("clear")
+    precondition(!loaded.notice.isEmpty && loaded.library.recent.isEmpty)
+    precondition(loaded.library.pendingImageRemovals == [blocked.image!])
+    precondition(manager.fileExists(atPath: target.path))
+    try manager.removeItem(at: target)
+    try manager.copyItem(at: unrelated, to: target)
+    let recovered = try Clipboard(board: board, folder: folder)
+    precondition(recovered.notice.isEmpty && recovered.library.pendingImageRemovals == nil)
+    precondition(
+      !manager.fileExists(atPath: target.path) && manager.fileExists(atPath: unrelated.path))
+    print("PASS history eviction and retry only the failed image removal on restart")
+
+    // Recover after unlink succeeded but the cleaned index was not written.
+    // A queued ID that is now referenced by a saved item must be protected.
+    var interrupted = recovered.library
+    var kept = blocked
+    kept.name = "Retained image"
+    kept.image = UUID()
+    try manager.copyItem(at: unrelated, to: asset(kept))
+    interrupted.saved.append(kept)
+    interrupted.pendingImageRemovals = [blocked.image!, kept.image!]
+    let index = folder.appendingPathComponent("clips.json")
+    try JSONEncoder().encode(interrupted).write(to: index, options: .atomic)
+    let restarted = try Clipboard(board: board, folder: folder)
+    precondition(restarted.notice.isEmpty && restarted.library.pendingImageRemovals == nil)
+    let restored = try restarted.picture(kept.id.uuidString)
+    precondition(!restored.isEmpty)
+    let onDisk = try JSONDecoder().decode(Library.self, from: Data(contentsOf: index))
+    precondition(onDisk.pendingImageRemovals == nil)
+    print("PASS interrupted cleanup ignores missing files and rechecks saved references")
   }
 }

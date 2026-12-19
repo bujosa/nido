@@ -183,7 +183,7 @@ document.addEventListener("focusin", ({ target }) => {
 
 document.addEventListener("mouseover", ({ target }) => {
   if (target.matches(".row-delete")) {
-    target.title = "Delete saved item · Swipe left to reveal";
+    target.title = "Delete · Swipe left to reveal";
     return;
   }
   if (target.matches(".icon, .copy, .resize")) target.title = target.classList.contains("copy") && !target.closest(".wide")

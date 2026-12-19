@@ -778,6 +778,8 @@ html, body, #app { height: 100%; overflow: hidden; background: #101721; color-sc
 #app .preview-body .paths { line-height: 1.6; }
 #app .panel .confirm { gap: 14px; }
 #app .confirm .art { background: #ff807915; border-color: #ff97932b; color: #ff9991; box-shadow: none; }
+#app .confirm .delete-preview { width: 96px; height: 96px; object-fit: contain; border-radius: 10px; }
+#app .confirm > .ae-text.delete-title { color: var(--text); font-weight: 560; }
 #app .confirm > .ae-text { max-width: 355px; overflow-wrap: anywhere; }
 #app .confirm .danger { background: #ff9a92; color: #391714; }
 #app .confirm .danger:hover:not(:disabled) { background: #ffafa8; color: #271313; }
