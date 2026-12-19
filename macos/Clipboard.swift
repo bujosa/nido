@@ -34,6 +34,7 @@ final class Clipboard {
         throw ClipError("The clipboard history is invalid.")
       }
       try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: index.path)
+      finishImageRemovals()
     } else {
       library = Library()
     }
@@ -54,17 +55,41 @@ final class Clipboard {
     try library.picture(id, folder: folder, thumbnail: thumbnail)
   }
 
-  // Publish the index last. Removing a recent copy must not break a saved image.
+  // Persist the deletion and its cleanup together. After a crash the next launch
+  // can retry just these PNGs without scanning or deleting unrelated files.
   private func commit(_ next: Library) throws {
-    let unused = library.images.subtracting(next.images)
+    var next = next
+    let unused = library.images.union(library.pendingImageRemovals ?? []).subtracting(next.images)
+    next.pendingImageRemovals = unused.isEmpty ? nil : unused
     try JSONEncoder().encode(next).write(to: index, options: .atomic)
     library = next
     notice = ""
-    for id in unused {
-      do { try FileManager.default.removeItem(at: path(id)) } catch {
-        notice = "Nido couldn’t remove a local image file."
-      }
+    finishImageRemovals()
+  }
+
+  private func finishImageRemovals() {
+    guard let pending = library.pendingImageRemovals else { return }
+    var remaining = Set<UUID>()
+    for id in pending.subtracting(library.images) {
+      // Unlike removeItem, unlink never recursively deletes a directory.
+      if unlink(path(id).path) != 0 && errno != ENOENT { remaining.insert(id) }
     }
+    if !remaining.isEmpty {
+      notice = "Nido couldn’t remove a local image. It will retry on the next change or restart."
+    }
+    guard remaining != pending else { return }
+    library.pendingImageRemovals = remaining.isEmpty ? nil : remaining
+    // If this write fails, repeating the unlink on restart is safe.
+    try? JSONEncoder().encode(library).write(to: index, options: .atomic)
+  }
+
+  private func matchesImage(_ clip: Clip, dimensions: String, png: Data) -> Bool {
+    guard clip.body == dimensions, let image = clip.image else { return false }
+    let url = path(image)
+    guard (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) == png.count else {
+      return false
+    }
+    return (try? Data(contentsOf: url, options: .mappedIfSafe)) == png
   }
 
   private func readImage() throws -> (Clip, Data)? {
@@ -97,7 +122,7 @@ final class Clipboard {
       })
     else { return .excluded }
 
-    let clip: Clip
+    var clip: Clip
     var picture: Data?
     if types.contains(NSPasteboard.PasteboardType.fileURL.rawValue) {
       let files = (board.pasteboardItems ?? []).compactMap { item -> String? in
@@ -125,7 +150,14 @@ final class Clipboard {
       throw ClipError("Clip skipped. Text must be 256 KB or smaller.")
     }
     var next = library
-    if picture == nil {
+    if let png = picture {
+      if let match = next.recent.firstIndex(where: {
+        matchesImage($0, dimensions: clip.body, png: png)
+      }) {
+        clip.image = next.recent.remove(at: match).image
+        picture = nil
+      }
+    } else {
       next.recent.removeAll { $0.image == nil && $0.paths == clip.paths && $0.body == clip.body }
     }
     next.recent.insert(clip, at: 0)
@@ -134,7 +166,7 @@ final class Clipboard {
       try picture.write(to: path(image), options: [.atomic])
     }
     do { try commit(next) } catch {
-      if let asset = clip.image { try? FileManager.default.removeItem(at: path(asset)) }
+      if picture != nil, let asset = clip.image { unlink(path(asset).path) }
       throw error
     }
     return .recorded

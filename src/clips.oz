@@ -32,7 +32,7 @@ let shortcuts = [
   Shortcut(action: "Switch tabs", keys: "⌘ 1–4"),
   Shortcut(action: "Move through results", keys: "↑ ↓"),
   Shortcut(action: "Preview in menu", keys: "Space"),
-  Shortcut(action: "Delete a focused saved item", keys: "⌫"),
+  Shortcut(action: "Delete a focused item", keys: "⌫"),
   Shortcut(action: "Copy selection", keys: "↵"),
   Shortcut(action: "Save item", keys: "⌘ ↵"),
   Shortcut(action: "Close window", keys: "⌘ W")

@@ -74,6 +74,8 @@ struct Library: Codable {
   var saved: [Clip] = []
   // Earlier indexes kept the project name only on each saved item.
   var projects: [String]?
+  // Only IDs of images previously owned by this library. Never store file paths here.
+  var pendingImageRemovals: Set<UUID>?
   var limit = 100
   var paused = true
 

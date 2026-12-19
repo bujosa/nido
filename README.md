@@ -27,12 +27,12 @@
 Press **⌘L** to switch between the Library and the compact menu. Your search, selected project and draft stay with you.
 
 <p align="center">
-  <img src="docs/images/history.png" width="32%" alt="Clipboard history with six recent clips and a limit of 100">
+  <img src="docs/images/history.png" width="32%" alt="History with a trash icon on every row and Delete revealed after a swipe">
   <img src="docs/images/projects.png" width="32%" alt="Project picker with Fieldnotes selected and a New project button">
   <img src="docs/images/editor.png" width="32%" alt="Snippet editor with a title, project, format and highlighted Onza code">
 </p>
 
-> Nido 0.5.0 requires macOS 14 or later. To [build from source](#build), install the Onza compiler separately.
+> Nido 0.5.1 requires macOS 14 or later. To [build from source](#build), install the Onza compiler separately.
 
 ## Get started
 
@@ -66,11 +66,15 @@ Choose **Library** or press ⌘L for a resizable window. Use the green macOS win
 
 In a saved item's preview, choose **Link** and search for another saved item, including one from another project. Each appears under **Related items** on the other. **Unlink** keeps both items. Deleting one removes its links.
 
-## Delete a saved item
+## Delete a clip or clear History
 
-Click the trash icon on a saved row in either layout. You can also swipe left with two fingers or drag the row to the left with a mouse to reveal **Delete**. Swipe back or press Escape to hide it. A swipe alone never deletes anything.
+Click the trash icon on any row in the menu or Library. You can also swipe left with two fingers or drag the row to the left with a mouse to reveal **Delete**. Swipe back or press Escape to hide it. A swipe alone never deletes anything.
 
-Check the title in the confirmation, then choose **Delete** or **Cancel**. Deleting a saved item removes its links but leaves other items, separate history entries and original Finder files intact.
+Check the preview or title, then choose **Delete** or **Cancel**. Deleting a History entry preserves saved copies. Deleting a saved item removes its links and leaves other items, projects and separate History entries intact.
+
+**Clear** removes all of History, even when a search is active. Check the total in the confirmation. Neither action changes the Mac clipboard or deletes original Finder files.
+
+Nido removes its local PNG when the last reference in History or Saved goes away, including when clips age out. Thumbnails are generated in memory. If a file cannot be removed, Nido shows a warning and retries on the next library change or launch. This is ordinary file deletion, with no guarantee of secure erasure or removal from backups.
 
 ## Keyboard shortcuts
 
@@ -84,7 +88,7 @@ Check the title in the confirmation, then choose **Delete** or **Cancel**. Delet
 | ↑ / ↓ | Move through results |
 | Return | Copy the selection or first result |
 | Space on a menu row | Preview the item |
-| ⌫ on a focused saved row | Ask to delete that saved item |
+| ⌫ on a focused row | Ask to delete that clip or saved item |
 | ⌘Return | Save in the editor |
 | Escape | Go back, clear search or close the panel |
 
@@ -104,7 +108,7 @@ To measure memory, use `footprint --noCategories` for Nido, NidoUI and the WebKi
 
 ## Data and privacy
 
-Capture starts paused and remembers your preference. While running, Nido checks for clipboard changes roughly every 180 ms. Copies in very quick succession may appear as a single clip. Repeating text or a file selection moves it to the top. Copying a row from Nido does not add a duplicate.
+Capture starts paused and remembers your preference. While running, Nido checks for clipboard changes roughly every 180 ms. Copies in very quick succession may appear as a single clip. Repeating text, a file selection or an image with identical PNG bytes moves it to the top. Existing duplicates remain separate until removed. Copying a row from Nido does not add a duplicate.
 
 Nido retains the original Onza Clips bundle identifier and stores JSON and PNG files in `~/Library/Application Support/Onza Clips/` without extra encryption. The app uses no network services. It skips items marked as confidential, temporary or automatically generated. Some apps leave sensitive items unmarked. **Pause** capture before copying them.
 
@@ -153,4 +157,13 @@ target/clips/clipboard-tests
 swiftc -swift-version 6 -warnings-as-errors macos/Channel.swift \
   tests/ChannelTests.swift -o target/clips/channel-tests
 target/clips/channel-tests
+```
+
+To exercise the bundled interface, build Nido and run the offscreen WebKit test in a macOS desktop session. It uses a private pasteboard and a temporary library.
+
+```sh
+bash build.sh
+swiftc -swift-version 6 -warnings-as-errors macos/Library.swift macos/Clipboard.swift \
+  tests/HistoryUITests.swift -o target/clips/history-ui-tests
+target/clips/history-ui-tests
 ```
