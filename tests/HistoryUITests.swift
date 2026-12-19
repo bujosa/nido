@@ -38,12 +38,7 @@ final class HistoryUITests: NSObject, WKURLSchemeHandler, WKScriptMessageHandler
         data = try clips.picture(url.lastPathComponent, thumbnail: url.path.hasPrefix("/thumb/"))
         type = "image/png"
       } else {
-        let types = [
-          "/index.html": "text/html", "/app.js": "text/javascript",
-          "/extern/bridge.mjs": "text/javascript", "/styles.css": "text/css",
-          "/nido.svg": "image/svg+xml",
-        ]
-        guard let mime = types[url.path] else { throw URLError(.badURL) }
+        guard let mime = InterfaceAssets.mimeTypes[url.path] else { throw URLError(.badURL) }
         data = try Data(contentsOf: assets.appendingPathComponent(url.path))
         type = mime
       }

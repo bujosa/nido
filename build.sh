@@ -12,9 +12,10 @@ app="$out/Nido.app"
 contents="$app/Contents"
 helper="$contents/Helpers/NidoUI.app"
 resources="$helper/Contents/Resources"
-mkdir -p "$resources/extern" "$contents/MacOS" "$contents/Resources" "$helper/Contents/MacOS"
+mkdir -p "$resources/extern/events" "$contents/MacOS" "$contents/Resources" "$helper/Contents/MacOS"
 cp "$out/web/app.js" "$out/web/styles.css" "$resources/"
 cp "$out/web/extern/bridge.mjs" "$resources/extern/"
+cp src/events/*.mjs "$resources/extern/events/"
 cp assets/nido.svg assets/onza.svg "$resources/"
 cp assets/NOTICE.md "$resources/"
 cat > "$resources/index.html" <<'HTML'
@@ -38,8 +39,8 @@ cat > "$contents/Info.plist" <<'PLIST'
 <key>CFBundleIconFile</key><string>Nido.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
-<key>CFBundleVersion</key><string>9</string>
-<key>CFBundleShortVersionString</key><string>0.6.1</string>
+<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleShortVersionString</key><string>0.6.2</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSPasteboardUsageDescription</key><string>Nido reads your clipboard to keep a local history of items you copy.</string>
@@ -60,7 +61,7 @@ plutil -remove CFBundleIconFile "$helper/Contents/Info.plist"
 plutil -remove NSPasteboardUsageDescription "$helper/Contents/Info.plist"
 plutil -lint "$helper/Contents/Info.plist"
 swiftc -swift-version 6 -target "$(uname -m)-apple-macosx14.0" -warnings-as-errors -O \
-  macos/Library.swift macos/Channel.swift macos/Window.swift -o "$helper/Contents/MacOS/NidoUI"
+  macos/Library.swift macos/Channel.swift macos/InterfaceAssets.swift macos/Window.swift -o "$helper/Contents/MacOS/NidoUI"
 codesign --force --sign - "$helper"
 swiftc -swift-version 6 -target "$(uname -m)-apple-macosx14.0" -warnings-as-errors -O \
   macos/Library.swift macos/LibraryEdits.swift macos/LibraryStore.swift macos/ImageCapture.swift \

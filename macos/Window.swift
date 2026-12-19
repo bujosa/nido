@@ -224,12 +224,7 @@ final class NidoUI: NSObject, NSApplicationDelegate, NSWindowDelegate, WKURLSche
   func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
     do {
       guard let url = task.request.url, url.host == "local" else { throw URLError(.badURL) }
-      let files = [
-        "/index.html": "text/html", "/app.js": "text/javascript",
-        "/extern/bridge.mjs": "text/javascript", "/styles.css": "text/css",
-        "/onza.svg": "image/svg+xml", "/nido.svg": "image/svg+xml",
-      ]
-      if let type = files[url.path] {
+      if let type = InterfaceAssets.mimeTypes[url.path] {
         let bytes = try Data(contentsOf: Bundle.main.resourceURL!.appendingPathComponent(url.path))
         respond(to: task, url: url, bytes: bytes, mime: type)
       } else if url.path.hasPrefix("/image/") || url.path.hasPrefix("/thumb/") {
