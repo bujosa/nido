@@ -1,0 +1,249 @@
+import AppKit
+
+// Use real NSPasteboard representations in a private pasteboard and a fresh library.
+@main
+struct ClipboardTests {
+  static func main() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let board = NSPasteboard.withUniqueName()
+    defer {
+      board.releaseGlobally()
+      try? FileManager.default.removeItem(at: folder)
+    }
+
+    func put(_ text: String) {
+      board.clearContents()
+      precondition(board.setString(text, forType: .string))
+    }
+
+    put("before launch")
+    let clips = try Clipboard(board: board, folder: folder)
+    precondition(clips.library.paused && clips.library.limit == 100)
+    put("before consent")
+    try clips.update("resume")
+    precondition(!clips.poll() && clips.library.recent.isEmpty)
+    try clips.update("import")
+    precondition(clips.library.recent.first?.body == "before consent")
+    precondition(!clips.poll())
+    try clips.update("clear")
+    try clips.update("pause")
+    put("while paused")
+    do {
+      try clips.update("import")
+      preconditionFailure("must not read while paused")
+    } catch is ClipError {}
+    try clips.update("resume")
+    precondition(!clips.poll() && clips.library.recent.isEmpty)
+    for marker in Clipboard.excluded {
+      put("ignored")
+      board.setData(Data(), forType: .init(marker))
+      precondition(!clips.poll() && clips.library.recent.isEmpty)
+      do {
+        try clips.update("import")
+        preconditionFailure("manual import bypassed an exclusion marker")
+      } catch is ClipError {}
+      precondition(clips.library.recent.isEmpty)
+    }
+    put(" \n\t")
+    precondition(!clips.poll())
+    put(String(repeating: "x", count: Clipboard.maxText + 1))
+    precondition(clips.poll() && !clips.notice.isEmpty && clips.library.recent.isEmpty)
+    print("PASS paused startup, exclusion markers and size limits")
+
+    // Some applications declare the new type and supply its bytes a tick later.
+    board.declareTypes([.string], owner: nil)
+    precondition(!clips.poll())
+    precondition(board.setString("delayed", forType: .string))
+    precondition(clips.poll() && clips.library.recent.first?.body == "delayed")
+    precondition(!clips.poll())
+    try clips.update("clear")
+    let active = try Clipboard(board: board, folder: folder)
+    precondition(!active.library.paused && !active.poll())
+    put("after restart")
+    precondition(active.poll() && active.library.recent.first?.body == "after restart")
+    try active.update("clear")
+    print("PASS delayed contents, active relaunch and no replay")
+
+    for n in 1...105 {
+      put("copy \(n)")
+      precondition(clips.poll())
+    }
+    precondition(clips.library.recent.map(\.body) == (6...105).reversed().map { "copy \($0)" })
+    let original = clips.library.recent[80]
+    try clips.update(
+      "save", id: original.id.uuidString, name: "Old", body: original.body, language: "Texto")
+    try clips.update("limit", limit: 10)
+    precondition(clips.library.recent.map(\.body) == (96...105).reversed().map { "copy \($0)" })
+    precondition(clips.library.saved.first?.body == original.body)
+    do {
+      try clips.update("limit", limit: 0)
+      preconditionFailure("invalid limit accepted")
+    } catch is ClipError {}
+    put("copy 98")
+    precondition(clips.poll() && clips.library.recent.first?.body == "copy 98")
+    precondition(clips.library.recent.filter { $0.body == "copy 98" }.count == 1)
+    put("new")
+    precondition(clips.poll() && clips.library.recent.count == 10)
+    try clips.update("clear")
+    precondition(clips.library.recent.isEmpty && !clips.poll())
+    precondition(board.string(forType: .string) == "new")
+    print("PASS 100 newest, shrink to 10, deduplication and independent saved copies")
+
+    let code = "  fn greeting() -> String {\n    \"Hello, 🐆!\"\n  }\n"
+    try clips.update("save", name: "Demo", body: code, language: "Onza")
+    let id = clips.library.saved[0].id.uuidString
+    try clips.update("save", id: id, name: "Greeting", body: code, language: "Onza")
+    try clips.update("pause")
+    put("paused")
+    let loaded = try Clipboard(board: board, folder: folder)
+    precondition(loaded.library.limit == 10 && loaded.library.paused)
+    precondition(loaded.library.saved.count == 2 && loaded.library.saved[0].name == "Greeting")
+    try loaded.update("resume")
+    precondition(!loaded.poll())
+    try loaded.copy(id)
+    precondition(board.string(forType: .string) == code && !loaded.poll())
+    try loaded.update("remove", id: id)
+    precondition(loaded.library.saved.count == 1 && loaded.library.find(id) == nil)
+    print("PASS relaunch, pause, edit, exact multiline Unicode copy, no self-capture and deletion")
+
+    let legacy = Clip(
+      name: "Mi nota", body: "Texto", language: "Texto", stamp: "18 dic · 21:30", project: "Código")
+    precondition(legacy.row["stamp"] as? String == "Dec 18 · 21:30")
+    precondition(legacy.row["language"] as? String == "Plain text")
+    precondition(
+      legacy.row["body"] as? String == "Texto" && legacy.row["project"] as? String == "Código")
+    precondition(legacy.row["name"] as? String == "Mi nota")
+    let oldIndex = try JSONEncoder().encode(Library(saved: [legacy]))
+    var migrated = try JSONDecoder().decode(Library.self, from: oldIndex)
+    precondition(migrated.projects == nil && migrated.projectNames == ["Código"])
+    try migrated.changeProject(from: "Código", to: "Notes")
+    precondition(migrated.saved[0].project == "Notes" && migrated.projectNames == ["Notes"])
+    precondition(Clip(body: "", language: "Otro código").row["language"] as? String == "Other code")
+    precondition(Clip(body: "", stamp: "Jan 2 · 08:00").displayStamp == "Jan 2 · 08:00")
+    precondition(Clip.storedLanguage("Other code") == "Otro código")
+    precondition(Clip.storedLanguage("Rust") == "Rust")
+    print("PASS English metadata, legacy dates and untouched user content")
+
+    let old = loaded.library.saved[0]
+    precondition(old.project == nil && old.links == nil)
+    try loaded.update("save", name: "Guide", body: "one", project: "  Workshop  ")
+    let a = loaded.library.saved[0]
+    try loaded.update("save", name: "Demo", body: "two", project: "workshop")
+    let b = loaded.library.saved[0]
+    precondition(a.project == "Workshop" && a.project == b.project)
+    precondition(a.quickTitle == "Guide · Workshop")
+    precondition(Clip(body: "  one\n\ttwo ").quickTitle == "one two")
+    precondition(Clip(body: String(repeating: "n", count: 500)).quickTitle.count == 50)
+    for _ in 0..<2 {
+      try loaded.update("link", id: a.id.uuidString, otherID: b.id.uuidString)
+    }
+    try loaded.update(
+      "save", id: a.id.uuidString, name: "Updated", body: "three", project: "Mobile")
+    try loaded.update("clear")
+    let persisted = try Clipboard(board: board, folder: folder)
+    precondition(persisted.library.find(a.id.uuidString)?.links == [b.id])
+    precondition(persisted.library.find(b.id.uuidString)?.links == [a.id])
+    precondition(persisted.library.find(a.id.uuidString)?.project == "Mobile")
+    do {
+      try loaded.update("link", id: a.id.uuidString, otherID: a.id.uuidString)
+      preconditionFailure("self-link accepted")
+    } catch is ClipError {}
+    do {
+      try loaded.update(
+        "save", name: "Long", body: "x", project: String(repeating: "a", count: 61))
+      preconditionFailure("invalid project accepted")
+    } catch is ClipError {}
+    try loaded.update("unlink", id: b.id.uuidString, otherID: a.id.uuidString)
+    precondition(loaded.library.find(a.id.uuidString)?.links == [])
+    precondition(loaded.library.find(b.id.uuidString)?.links == [])
+    try loaded.update("link", id: b.id.uuidString, otherID: a.id.uuidString)
+    try loaded.update("remove", id: a.id.uuidString)
+    precondition(loaded.library.find(b.id.uuidString)?.links == [])
+    precondition(loaded.library.find(old.id.uuidString)?.body == old.body)
+    print("PASS legacy entries, project reuse, editing, two-way links, relaunch and removal")
+
+    let savedIDs = loaded.library.saved.map(\.id)
+    let pasteboardVersion = board.changeCount
+    try loaded.update("create-project", name: "  Studio  ")
+    let reopened = try Clipboard(board: board, folder: folder)
+    precondition(reopened.library.saved.map(\.id) == savedIDs)
+    precondition(reopened.library.projectNames.contains("Studio"))
+    let snapshot = reopened.library.snapshot(blocked: false, notice: "", wide: false, quick: false)
+    precondition((snapshot["projects"] as? [String])?.contains("Studio") == true)
+    for invalid in ["", "  ", "Studio", " studio ", "a\nb", String(repeating: "n", count: 61)] {
+      do {
+        try loaded.update("create-project", name: invalid)
+        preconditionFailure("invalid or duplicate project accepted")
+      } catch is ClipError {}
+    }
+    try loaded.update("save", name: "Note", body: "text", project: "STUDIO")
+    let noteID = loaded.library.saved[0].id.uuidString
+    precondition(loaded.library.saved[0].project == "Studio")
+    try loaded.update("remove", id: noteID)
+    try loaded.update("clear")
+    let emptied = try Clipboard(board: board, folder: folder)
+    precondition(emptied.library.projectNames.contains("Studio"))
+    precondition(board.changeCount == pasteboardVersion)
+    print("PASS empty projects, relaunch, duplicate names, assignment and last-item deletion")
+
+    let firstID = old.id.uuidString
+    let secondID = b.id.uuidString
+    try loaded.update("link", id: firstID, otherID: secondID)
+    do {
+      try loaded.update("rename-project", name: "studio", project: "Workshop")
+      preconditionFailure("conflicting rename accepted")
+    } catch is ClipError {}
+    precondition(loaded.library.find(secondID)?.project == "Workshop")
+    try loaded.update("rename-project", name: "Team", project: "Workshop")
+    precondition(loaded.library.find(secondID)?.project == "Team")
+    precondition(!loaded.library.projectNames.contains("Workshop"))
+    try loaded.update("remove-project", project: "Team")
+    let ungrouped = try Clipboard(board: board, folder: folder)
+    precondition(!ungrouped.library.projectNames.contains("Team"))
+    precondition(ungrouped.library.saved.map(\.id) == savedIDs)
+    precondition(ungrouped.library.find(secondID)?.project == nil)
+    precondition(ungrouped.library.find(secondID)?.body == b.body)
+    precondition(ungrouped.library.find(secondID)?.links == [old.id])
+    precondition(ungrouped.library.find(firstID)?.links == [b.id])
+    precondition(board.changeCount == pasteboardVersion)
+    print("PASS rename and remove a project without losing saved items or links")
+
+    let url = folder.appendingPathComponent("example file.txt")
+    try Data("file".utf8).write(to: url)
+    board.clearContents()
+    precondition(board.writeObjects([url as NSURL]))
+    precondition(loaded.poll() && loaded.library.recent[0].paths == [url.path])
+    let fileClip = loaded.library.recent[0]
+    precondition(fileClip.row["language"] as? String == "Files")
+    try loaded.update(
+      "save", id: fileClip.id.uuidString, name: "PDF", body: fileClip.body, language: "Files")
+    try loaded.copy(loaded.library.saved[0].id.uuidString)
+    precondition(URL(string: board.string(forType: .fileURL)!)?.path == url.path)
+    precondition(!loaded.poll())
+    print("PASS Finder file reference round trip")
+
+    let frame = NSBitmapImageRep(
+      bitmapDataPlanes: nil, pixelsWide: 3, pixelsHigh: 2,
+      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+      colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    board.clearContents()
+    precondition(board.setData(frame.representation(using: .png, properties: [:])!, forType: .png))
+    precondition(loaded.poll())
+    let image = loaded.library.recent[0]
+    let preview = try loaded.picture(image.id.uuidString, thumbnail: true)
+    precondition(!preview.isEmpty && image.language == "Imagen")
+    try loaded.update(
+      "save", id: image.id.uuidString, name: "PNG", body: image.body, language: "Image")
+    precondition(image.row["language"] as? String == "Image")
+    let imageID = loaded.library.saved[0].id.uuidString
+    try loaded.update("clear")
+    try loaded.copy(imageID)
+    precondition(board.data(forType: .png) != nil && !loaded.poll())
+    try loaded.update("remove", id: imageID)
+    let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    precondition(!files.contains { $0.hasSuffix(".png") })
+    precondition(FileManager.default.fileExists(atPath: url.path))
+    print(
+      "PASS thumbnail, saved image survives clearing, final asset removal preserves original files")
+  }
+}
