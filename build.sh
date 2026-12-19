@@ -15,7 +15,7 @@ resources="$helper/Contents/Resources"
 mkdir -p "$resources/extern" "$contents/MacOS" "$contents/Resources" "$helper/Contents/MacOS"
 cp "$out/web/app.js" "$out/web/styles.css" "$resources/"
 cp "$out/web/extern/bridge.mjs" "$resources/extern/"
-cp nido.svg onza.svg "$resources/"
+cp assets/nido.svg assets/onza.svg "$resources/"
 cat > "$resources/index.html" <<'HTML'
 <!doctype html>
 <html lang="en">
@@ -59,10 +59,10 @@ plutil -remove CFBundleIconFile "$helper/Contents/Info.plist"
 plutil -remove NSPasteboardUsageDescription "$helper/Contents/Info.plist"
 plutil -lint "$helper/Contents/Info.plist"
 swiftc -swift-version 6 -target "$(uname -m)-apple-macosx14.0" -warnings-as-errors -O \
-  Library.swift Channel.swift Window.swift -o "$helper/Contents/MacOS/NidoUI"
+  macos/Library.swift macos/Channel.swift macos/Window.swift -o "$helper/Contents/MacOS/NidoUI"
 codesign --force --sign - "$helper"
 swiftc -swift-version 6 -target "$(uname -m)-apple-macosx14.0" -warnings-as-errors -O \
-  Library.swift Channel.swift Clipboard.swift main.swift -o "$contents/MacOS/Nido"
+  macos/Library.swift macos/Channel.swift macos/Clipboard.swift macos/main.swift -o "$contents/MacOS/Nido"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 echo "Built $app"

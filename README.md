@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="nido.svg" alt="" width="76">
+  <img src="assets/nido.svg" alt="" width="76">
 </p>
 
 <h1 align="center">Nido</h1>
@@ -91,8 +91,6 @@ Turn on **Use Quick Menu by default** in Settings or the Quick Menu to swap the 
 
 ## Memory and storage
 
-Onza powers the interface, search and snippet classification. Swift manages the menu bar, clipboard and local storage.
-
 The menu bar process watches the clipboard and owns all library writes. Opening the panel launches NidoUI, which hosts the Onza interface in WebKit. Both layouts share one page. The processes communicate over two private pipes. The interface reads the local index after each confirmed atomic write.
 
 Closing the last window releases the interface after about 1.5 seconds. An open editor stays in memory to preserve the draft. Save or cancel it before closing to release the interface. Minimizing keeps the window loaded. Quitting Nido stops capture and discards unsaved drafts.
@@ -107,6 +105,14 @@ Nido retains the original Onza Clips bundle identifier and stores JSON and PNG f
 
 Supported items include plain text up to 256 KiB, links, PNG and TIFF images up to 24 megapixels and 16 MiB after PNG conversion, and Finder file references. Files must remain at their original paths. Deleting a reference leaves the file intact.
 
+## Source layout
+
+- [src/](src/) contains the Onza interface, search and snippet classification, plus the stylesheet and JavaScript bridge to WebKit.
+- [macos/](macos/) contains the Swift code for the menu bar, clipboard, local storage and windows.
+- [assets/](assets/) contains the app icons and [asset notice](assets/NOTICE.md).
+- [tests/](tests/) contains the native tests. The Onza tests live alongside the code in [clips.oz](src/clips.oz).
+- [docs/images/](docs/images/) contains the screenshots shown above.
+
 ## Build
 
 Use macOS 14 or later, Xcode with Swift 6 and the macOS 15.4 SDK or newer, and the Onza CLI. Nido was tested with Onza 1.9.0. Put `onza` on PATH or set `ONZA` to the absolute path of your compiler. From the directory containing `onza.json`, run the following commands.
@@ -116,30 +122,30 @@ bash build.sh
 open "target/clips/Nido.app"
 ```
 
-The locally signed bundle uses the Onza web target and an external module with the `client.clips` permission. WebKit loads bundled resources and local library images. No server is required.
+The build script compiles [app.oz](src/app.oz) with Onza’s web target, then uses `swiftc` to build the menu bar app and its UI helper. The JavaScript bridge uses the `client.clips` permission. WebKit loads the interface and images locally. No server is required.
 
 ## Validate
 
 Run the following checks from the repository root. The first group uses Onza, Node.js and ShellCheck.
 
 ```sh
-onza check app.oz
-onza test app.oz
-onza fmt --check app.oz
-onza fmt --check clips.oz
-node --check bridge.mjs
+onza check src/app.oz
+onza test src/app.oz
+onza fmt --check src/app.oz
+onza fmt --check src/clips.oz
+node --check src/bridge.mjs
 shellcheck build.sh
 ```
 
 You can run the native Swift checks with Xcode alone. These tests use a temporary directory and a private pasteboard.
 
 ```sh
-xcrun swift-format lint --strict *.swift tests/*.swift
+xcrun swift-format lint --strict macos/*.swift tests/*.swift
 mkdir -p target/clips
-swiftc -swift-version 6 -warnings-as-errors Library.swift Clipboard.swift \
+swiftc -swift-version 6 -warnings-as-errors macos/Library.swift macos/Clipboard.swift \
   tests/ClipboardTests.swift -o target/clips/clipboard-tests
 target/clips/clipboard-tests
-swiftc -swift-version 6 -warnings-as-errors Channel.swift \
+swiftc -swift-version 6 -warnings-as-errors macos/Channel.swift \
   tests/ChannelTests.swift -o target/clips/channel-tests
 target/clips/channel-tests
 ```
