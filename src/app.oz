@@ -3,6 +3,7 @@ import "./clips.css"
 import "./links.css"
 
 extern fn transact(action: String, id: String, name: String, body: String, language: String, limit: Int, project: String, other: String) -> Result<Library, String> from "./bridge.mjs" uses [client.clips]
+extern fn perform(action: String, id: String) -> Result<Bool, String> from "./bridge.mjs" uses [client.clips]
 extern fn next_change() -> Bool from "./bridge.mjs" uses [client.clips]
 
 view LinkCard(item: Clip) uses [ui, client.clips] {
@@ -10,7 +11,7 @@ view LinkCard(item: Clip) uses [ui, client.clips] {
   state error: String = ""
 
   fn open_link() uses [client.clips] {
-    match transact("open-link", item.id, "", "", "", 0, "", "") {
+    match perform("open-link", item.id) {
       ok(value) => { error = "" }
       err(reason) => { error = reason }
     }
@@ -228,7 +229,23 @@ view Nido() uses [ui, client.clips] {
       selection = item.id
       copied = ""
     } else {
-      run("copy", item.id)
+      copy_item(item.id)
+    }
+  }
+
+  fn copy_item(id: String) uses [client.clips, ui] {
+    if busy { return }
+    busy = true
+    error = ""
+    let result = perform("copy", id)
+    busy = false
+    match result {
+      ok(active) => {
+        if active {
+          if data.wide { copied = id } else { switch_tab("History") }
+        }
+      }
+      err(reason) => { error = reason }
     }
   }
 
@@ -271,8 +288,6 @@ view Nido() uses [ui, client.clips] {
           selection = saved.id
         } else if action == "clear" || action == "import" || action == "resume" {
           switch_tab("History")
-        } else if action == "copy" {
-          if data.wide { copied = id } else { switch_tab("History") }
         } else if action == "remove" {
           if !value.projects.contains(group) { group = "" }
           selection = ""
@@ -512,7 +527,7 @@ view Nido() uses [ui, client.clips] {
                 Row(class: "tools", compact: "keep") {
                   Button("Delete", class: "icon trash", accessibility_label: "Delete", on_click: () => inspect(page_data.preview, "remove"))
                   Button(if page_data.preview.name == "" { "Save" } else { "Edit" }, class: "secondary", on_click: () => inspect(page_data.preview, "edit"))
-                  Button(if copied == page_data.preview.id { "Copied ✓" } else { "Copy  ↵" }, class: if copied == page_data.preview.id { "primary success" } else { "primary" }, control_id: "copy-selected", on_click: () => run("copy", page_data.preview.id))
+                  Button(if copied == page_data.preview.id { "Copied ✓" } else { "Copy  ↵" }, class: if copied == page_data.preview.id { "primary success" } else { "primary" }, control_id: "copy-selected", on_click: () => copy_item(page_data.preview.id))
                 }
               }
             }
@@ -643,7 +658,7 @@ view Nido() uses [ui, client.clips] {
         }
         Row(class: "bottom", compact: "keep", justify: "between") {
           Button("Delete", class: "danger", on_click: () => go("remove"))
-          Button(if copied == current.id { "Copied ✓" } else { "Copy" }, class: if copied == current.id { "primary success" } else { "primary" }, on_click: () => run("copy", current.id))
+          Button(if copied == current.id { "Copied ✓" } else { "Copy" }, class: if copied == current.id { "primary success" } else { "primary" }, on_click: () => copy_item(current.id))
         }
       } else if screen == "project-form" {
         Column(class: "content editor project-form", key: screen) {

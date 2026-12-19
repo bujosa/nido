@@ -167,11 +167,18 @@ extension Library {
     ]
   }
 
-  func picture(_ id: String, folder: URL, thumbnail: Bool) throws -> Data {
+  func pictureURL(_ id: String, folder: URL) throws -> URL {
     guard let asset = self.find(id)?.image else {
       throw ClipError("This image is no longer available.")
     }
-    let url = folder.appendingPathComponent(asset.uuidString).appendingPathExtension("png")
+    return folder.appendingPathComponent(asset.uuidString).appendingPathExtension("png")
+  }
+
+  func picture(_ id: String, folder: URL, thumbnail: Bool) throws -> Data {
+    try Self.picture(at: pictureURL(id, folder: folder), thumbnail: thumbnail)
+  }
+
+  static func picture(at url: URL, thumbnail: Bool) throws -> Data {
     if !thumbnail { return try Data(contentsOf: url, options: .mappedIfSafe) }
     let options =
       [

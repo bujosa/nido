@@ -38,7 +38,7 @@ let shortcuts = [
   Shortcut(action: "Delete a focused item", keys: "⌫"),
   Shortcut(action: "Copy selection", keys: "↵"),
   Shortcut(action: "Save item", keys: "⌘ ↵"),
-  Shortcut(action: "Close window", keys: "⌘ W")
+  Shortcut(action: "Hide Nido", keys: "Esc  /  ⌘ W")
 ]
 
 fn editor_stats(body: String, lang: String) -> String {

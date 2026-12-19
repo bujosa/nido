@@ -1,6 +1,6 @@
 {
   "name": "nido",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Clipboard history and snippets for the macOS menu bar",
   "entry": "src/app.oz",
   "target": "web"
