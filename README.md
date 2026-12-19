@@ -5,6 +5,11 @@
 <h1 align="center">Nido</h1>
 
 <p align="center">
+  <img src="assets/onza.svg" alt="" width="18" align="middle">
+  Built with <strong>Onza</strong>, a programming language created by <a href="https://github.com/bujosa">@bujosa</a>.
+</p>
+
+<p align="center">
   A local clipboard manager for macOS. Find recent clips in the menu bar,<br>
   save code snippets and organize your work by project.
 </p>
