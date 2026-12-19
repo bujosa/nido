@@ -1,8 +1,42 @@
 import "./clips"
 import "./clips.css"
+import "./links.css"
 
 extern fn transact(action: String, id: String, name: String, body: String, language: String, limit: Int, project: String, other: String) -> Result<Library, String> from "./bridge.mjs" uses [client.clips]
 extern fn next_change() -> Bool from "./bridge.mjs" uses [client.clips]
+
+view LinkCard(item: Clip) uses [ui, client.clips] {
+  state revealed: Bool = false
+  state error: String = ""
+
+  fn open_link() uses [client.clips] {
+    match transact("open-link", item.id, "", "", "", 0, "", "") {
+      ok(value) => { error = "" }
+      err(reason) => { error = reason }
+    }
+  }
+
+  render {
+    for info in [describe_link(item.address)] {
+      Column(class: "web-card {info.style}", gap: 0) {
+        Column(class: "web-cover", gap: 12) {
+          Row(class: "web-origin", compact: "keep", gap: 9) {
+            Text("", class: "tile site {info.style}")
+            Text(if info.title == info.host { item.body.trim().split("://")[0].to_upper() } else { info.host }, class: "web-host")
+          }
+          Text(info.title, class: "web-title")
+          Text(if info.tag == "" { info.kind } else { "{info.kind} {info.tag}" }, class: "web-kind")
+        }
+        Row(class: "web-actions", compact: "keep", justify: "between", gap: 6) {
+          Button(if revealed { "Hide URL" } else { "Show URL" }, class: "web-toggle", active: revealed, on_click: () => { revealed = !revealed })
+          Button("Open in browser", class: "web-open", on_click: open_link)
+        }
+        if revealed { Text(item.body, class: "paths web-address") }
+        if error != "" { Text(error, class: "error") }
+      }
+    }
+  }
+}
 
 view Nido() uses [ui, client.clips] {
   state data: Library = Library(recent: [], saved: [], projects: [], limit: 100, paused: true, blocked: false, notice: "", wide: false, quick: false)
@@ -410,16 +444,25 @@ view Nido() uses [ui, client.clips] {
             for item in page_data.items {
               Row(key: item.id, class: if data.wide && page_data.preview.id == item.id { "item chosen" } else { "item" }, compact: "keep", gap: 0) {
                 Row(class: "item-face", compact: "keep", gap: 3) {
-                  if category(item) == "image" {
-                    Image(src: "./thumb/{item.id}", alt: "Image", class: "tile thumb")
-                  } else {
-                    Text("", class: if format_of(item) == "Shell" { "tile terminal" } else { "tile {category(item)}" })
+                  for label in [row_label(item, data.wide)] {
+                    if label.icon == "image" {
+                      Image(src: "./thumb/{item.id}", alt: "Image", class: "tile thumb")
+                    } else {
+                      Text("", class: "tile {label.icon}")
+                    }
+                    Column(class: "summary", gap: 2) {
+                      if label.tag != "" {
+                        Row(class: "link-title", compact: "keep", gap: 6) {
+                          Text(label.title, class: "headline")
+                          Text(label.tag, class: "web-tag {label.icon}")
+                        }
+                      } else {
+                        Text(label.title, class: "headline")
+                      }
+                      Text(label.subtitle, class: "caption")
+                    }
+                    Button(if data.wide { "Select" } else { "Copy" }, class: "copy", control_id: "row-{item.id}", accessibility_label: if data.wide { "Select {label.title} {label.tag}" } else { "Copy {label.title} {label.tag}" }, on_click: () => choose(item))
                   }
-                  Column(class: "summary", gap: 2) {
-                    Text(headline(item), class: "headline")
-                    Text(summary_line(item), class: "caption")
-                  }
-                  Button(if data.wide { "Select" } else { "Copy" }, class: "copy", control_id: "row-{item.id}", accessibility_label: if data.wide { "Select {headline(item)}" } else { "Copy {headline(item)}" }, on_click: () => choose(item))
                   if !data.wide {
                     Button("Preview", class: "icon preview", accessibility_label: "Preview", on_click: () => inspect(item, "detail"))
                     Button(if item.name == "" { "Save" } else { "Edit" }, class: if item.name == "" { "icon bookmark" } else { "icon pencil" }, accessibility_label: if item.name == "" { "Save as…" } else { "Edit" }, on_click: () => inspect(item, "edit"))
@@ -439,7 +482,7 @@ view Nido() uses [ui, client.clips] {
                 }
               } else {
                 Row(class: "metadata", compact: "keep") {
-                  Text(format_of(page_data.preview), class: "badge")
+                  Text(if page_data.preview.address != "" { "Link" } else { format_of(page_data.preview) }, class: "badge")
                   Text(page_data.preview.stamp, class: "caption")
                 }
                 if page_data.preview.name != "" { Subheading(page_data.preview.name) }
@@ -449,6 +492,8 @@ view Nido() uses [ui, client.clips] {
                 Column(class: "reader", gap: 12, key: page_data.preview.id) {
                   if page_data.preview.language == "Image" {
                     Image(src: "./image/{page_data.preview.id}", alt: "Copied image", class: "picture")
+                  } else if page_data.preview.address != "" {
+                    LinkCard(item: page_data.preview, key: page_data.preview.id)
                   } else if category(page_data.preview) == "code" && page_data.preview.body.len() < 32000 {
                     CodeBlock(code: page_data.preview.body, lang: format_of(page_data.preview), copyable: false)
                   } else {
@@ -571,7 +616,7 @@ view Nido() uses [ui, client.clips] {
       } else if screen == "detail" {
         Column(class: "content preview-body", gap: 14, key: current.id) {
           Row(compact: "keep", justify: "between") {
-            Text("{lang}  ·  {current.stamp}", class: "label")
+            Text(if current.address != "" { "Link  ·  {current.stamp}" } else { "{lang}  ·  {current.stamp}" }, class: "label")
             Button(if current.name == "" { "Save as…" } else { "Edit" }, class: "link", on_click: () => go("edit"))
           }
           if current.project != "" {
@@ -579,6 +624,8 @@ view Nido() uses [ui, client.clips] {
           }
           if lang == "Image" {
             Image(src: "./image/{current.id}", alt: "Copied image", class: "picture")
+          } else if current.address != "" {
+            LinkCard(item: current, key: current.id)
           } else if category(current) == "code" && current.body.len() < 32000 {
             CodeBlock(code: current.body, lang: lang, copyable: false)
           } else {
@@ -688,10 +735,10 @@ view Nido() uses [ui, client.clips] {
           }
           for peer in results(data, "Saved", link_query, "").filter((c) => c.id != current.id) {
             Row(class: "relation", key: peer.id, compact: "keep") {
-              Text("", class: if category(peer) == "image" { "tile preview" } else { "tile {category(peer)}" })
+              Text("", class: if category(peer) == "image" { "tile preview" } else if peer.address != "" { "tile site {describe_link(peer.address).style}" } else { "tile {category(peer)}" })
               Column(class: "summary", gap: 2) {
                 Text(peer.name, class: "headline")
-                Text(summary_line(peer), class: "caption")
+                Text(row_label(peer, false).subtitle, class: "caption")
               }
               Button(if current.links.contains(peer.id) { "Unlink" } else { "Link" }, active: current.links.contains(peer.id), class: "link-toggle", disabled: busy, on_click: () => run(if current.links.contains(peer.id) { "unlink" } else { "link" }, peer.id))
             }

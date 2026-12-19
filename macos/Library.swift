@@ -44,6 +44,29 @@ struct Clip: Codable {
     return "\(month) \(day) · \(fields[3])"
   }
 
+  // Derive a local label for a single web URL. Keep the original body for copy,
+  // and never include query parameters or fragments in the compact label.
+  var webLink: (url: URL, address: String)? {
+    guard image == nil, paths == nil,
+      language.isEmpty || language == "Texto" || language == "Plain text",
+      body.utf8.count <= 16384
+    else { return nil }
+    let value = body.trimmingCharacters(in: .whitespacesAndNewlines)
+    let prefix = value.prefix(8).lowercased()
+    guard prefix == "https://" || prefix.hasPrefix("http://"),
+      !value.contains("\\"),
+      value.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)) == nil,
+      let url = URL(string: value), url.user == nil, url.password == nil,
+      let host = url.host?.lowercased(), !host.isEmpty,
+      host.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || ".-_:".contains($0)) }),
+      url.port.map({ (1...65535).contains($0) }) ?? true
+    else { return nil }
+    let domain = host.contains(":") ? "[\(host)]" : host
+    let defaultPort = prefix == "https://" ? 443 : 80
+    let port = url.port.flatMap { $0 == defaultPort ? nil : ":\($0)" } ?? ""
+    return (url, domain + port + url.path(percentEncoded: true))
+  }
+
   var quickTitle: String {
     let label: String
     if !name.isEmpty {
@@ -52,6 +75,8 @@ struct Clip: Codable {
       label = "Image · " + body
     } else if let file = paths?.first {
       label = URL(fileURLWithPath: file).lastPathComponent
+    } else if let link = webLink {
+      label = link.address
     } else {
       label = String(body.prefix(120))
     }
@@ -65,6 +90,7 @@ struct Clip: Codable {
       "id": id.uuidString, "name": name, "body": body,
       "language": Self.formats[language] ?? language, "stamp": displayStamp,
       "project": project ?? "", "links": (links ?? []).map(\.uuidString),
+      "address": webLink?.address ?? "",
     ]
   }
 }

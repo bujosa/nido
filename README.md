@@ -17,6 +17,7 @@
 <p align="center">
   <a href="#build">Build from source</a> ·
   <a href="#get-started">Get started</a> ·
+  <a href="#link-previews">Link previews</a> ·
   <a href="#projects">Projects</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
   <a href="#data-and-privacy">Privacy</a>
@@ -32,7 +33,7 @@ Press **⌘L** to switch between the Library and the compact menu. Your search, 
   <img src="docs/images/editor.png" width="32%" alt="Snippet editor with a title, project, format and highlighted Onza code">
 </p>
 
-> Nido 0.5.1 requires macOS 14 or later. To [build from source](#build), install the Onza compiler separately.
+> Nido 0.6.0 requires macOS 14 or later. To [build from source](#build), install the Onza compiler separately.
 
 ## Get started
 
@@ -42,6 +43,16 @@ Press **⌘L** to switch between the Library and the compact menu. Your search, 
 4. Use **Settings → History limit** to keep 10, 25, 50 or 100 clips. Nido asks before removing older clips when you lower the limit. **Clear history** leaves saved items and the Mac clipboard intact.
 
 Automatic capture starts with the next copy after launch or resume. To import what is already on the clipboard, use **Add current clip** in Settings or in an empty history while capture is active.
+
+## Link previews
+
+Copy a single HTTP or HTTPS URL. The menu shows a recognizable site icon and a short label. GitHub pull requests and issues display the repository and number. Try searching for `PR #42`, `issue` or part of the original address.
+
+Click the eye or press Space on a focused menu row to preview a link. In Library, select the row. **Show URL** reveals the complete address, including query parameters and fragments. **Open in browser** opens the destination. **Copy** always preserves the original text.
+
+![Nido showing a GitHub pull request and other links in Library](docs/images/links.png)
+
+Nido builds cards locally from the address. GitHub, Figma, YouTube and Google Docs, Sheets and Slides have dedicated styles. Other sites use their domain and a readable path when available. Nido never fetches page titles, statuses, thumbnails or favicons. Saved links keep your custom title and project. Multi-line text, URLs with embedded credentials and links longer than 16 KiB stay as text.
 
 ## Write a note or snippet
 
@@ -119,7 +130,7 @@ Supported items include plain text up to 256 KiB, links, PNG and TIFF images up 
 - [src/](src/) contains the Onza interface, search and snippet classification, plus the stylesheet and JavaScript bridge to WebKit.
 - [macos/](macos/) contains the Swift code for the menu bar, clipboard, local storage and windows.
 - [assets/](assets/) contains the app icons and [asset notice](assets/NOTICE.md).
-- [tests/](tests/) contains the native tests. The Onza tests live alongside the code in [clips.oz](src/clips.oz).
+- [tests/](tests/) contains the native tests. The Onza tests live alongside the code in [clips.oz](src/clips.oz) and [links.oz](src/links.oz).
 - [docs/images/](docs/images/) contains the screenshots shown above.
 
 ## Build
@@ -142,6 +153,7 @@ onza check src/app.oz
 onza test src/app.oz
 onza fmt --check src/app.oz
 onza fmt --check src/clips.oz
+onza fmt --check src/links.oz
 node --check src/bridge.mjs
 shellcheck build.sh
 ```
