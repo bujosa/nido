@@ -64,6 +64,35 @@ struct ClipboardTests {
     try active.update("clear")
     print("PASS delayed contents, active relaunch and no replay")
 
+    let address = "https://GitHub.com/fieldnotes/atlas/pull/42?tab=files#changes"
+    put(address)
+    precondition(clips.poll())
+    let link = clips.library.recent[0]
+    let display = "github.com/fieldnotes/atlas/pull/42"
+    precondition(link.quickTitle == display && link.row["address"] as? String == display)
+    precondition(link.webLink?.url.absoluteString == address)
+    try clips.update(
+      "save", id: link.id.uuidString, name: "Review", body: address, language: "Plain text")
+    let savedLink = clips.library.saved[0]
+    precondition(savedLink.quickTitle == "Review" && savedLink.webLink?.address == display)
+    try clips.copy(savedLink.id.uuidString)
+    precondition(board.string(forType: .string) == address && !clips.poll())
+    try clips.update("remove", id: savedLink.id.uuidString)
+    try clips.update("clear")
+    for text in [
+      "file:///tmp/example", "javascript:void(0)", "https://", "https://example.org:99999",
+      "https://example.org/ and more", "https://example.org\nhttps://example.com",
+      "https://github.com@example.org/project", "https://example.org\\elsewhere",
+    ] {
+      precondition(Clip(body: text).webLink == nil)
+    }
+    precondition(Clip(body: address, language: "Shell").webLink == nil)
+    precondition(Clip(body: "https://github.com:443/a/b").webLink?.address == "github.com/a/b")
+    precondition(
+      Clip(body: " http://localhost:8080/path ").webLink?.address == "localhost:8080/path")
+    precondition(Clip(body: "https://example.org/café").webLink?.address == "example.org/caf%C3%A9")
+    print("PASS local link labels, original URL copies, saved titles and invalid destinations")
+
     for n in 1...105 {
       put("copy \(n)")
       precondition(clips.poll())

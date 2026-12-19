@@ -249,6 +249,13 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
         quickPrimary = message.action == "quick-on"
         updateStatus()
       case "copy": try clipboard.copy(id)
+      case "open-link":
+        guard let link = clipboard.library.find(id)?.webLink else {
+          throw ClipError("This link is no longer available.")
+        }
+        guard NSWorkspace.shared.open(link.url) else {
+          throw ClipError("Couldn’t open this link in your browser.")
+        }
       default:
         try clipboard.update(
           message.action, id: id, name: message.name ?? "",

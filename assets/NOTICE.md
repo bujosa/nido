@@ -1,10 +1,12 @@
 # Asset notices
 
-The Onza symbol in `onza.svg` is distributed under the following license.
+The Onza symbol in `onza.svg` and the [GitHub mark from Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-24.svg) used in the link preview stylesheet are distributed under the following license.
 
 MIT License
 
 Copyright (c) 2026 David Bujosa
+
+Copyright (c) 2026 GitHub Inc. (Octicons)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

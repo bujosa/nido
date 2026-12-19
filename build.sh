@@ -16,6 +16,7 @@ mkdir -p "$resources/extern" "$contents/MacOS" "$contents/Resources" "$helper/Co
 cp "$out/web/app.js" "$out/web/styles.css" "$resources/"
 cp "$out/web/extern/bridge.mjs" "$resources/extern/"
 cp assets/nido.svg assets/onza.svg "$resources/"
+cp assets/NOTICE.md "$resources/"
 cat > "$resources/index.html" <<'HTML'
 <!doctype html>
 <html lang="en">
@@ -37,8 +38,8 @@ cat > "$contents/Info.plist" <<'PLIST'
 <key>CFBundleIconFile</key><string>Nido.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
-<key>CFBundleVersion</key><string>7</string>
-<key>CFBundleShortVersionString</key><string>0.5.1</string>
+<key>CFBundleVersion</key><string>8</string>
+<key>CFBundleShortVersionString</key><string>0.6.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSPasteboardUsageDescription</key><string>Nido reads your clipboard to keep a local history of items you copy.</string>
