@@ -1,12 +1,33 @@
-<img src="nido.svg" alt="" width="76">
+<p align="center">
+  <img src="nido.svg" alt="" width="76">
+</p>
 
-# Nido
+<h1 align="center">Nido</h1>
 
-Nido keeps a local clipboard history, saved items and code snippets in the macOS menu bar. Onza powers the interface, search and snippet classification. Swift manages the menu bar, clipboard and local storage.
+<p align="center">
+  A local clipboard manager for macOS. Find recent clips in the menu bar,<br>
+  save code snippets and organize your work by project.
+</p>
 
-[Build from source](#build) · [Projects](#projects) · [Shortcuts](#keyboard-shortcuts) · [Privacy](#data-and-privacy)
+<p align="center">
+  <a href="#build">Build from source</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#projects">Projects</a> ·
+  <a href="#keyboard-shortcuts">Shortcuts</a> ·
+  <a href="#data-and-privacy">Privacy</a>
+</p>
 
-> Nido 0.5.0 requires macOS 14 or later. Building the interface requires a separate installation of the Onza compiler. This repository contains the application source.
+![Nido Library showing the Fieldnotes project, an Onza snippet and two related items](docs/images/library.png)
+
+Press **⌘L** to switch between the Library and the compact menu. Your search, selected project and draft stay with you.
+
+<p align="center">
+  <img src="docs/images/history.png" width="32%" alt="Clipboard history with six recent clips and a limit of 100">
+  <img src="docs/images/projects.png" width="32%" alt="Project picker with Fieldnotes selected and a New project button">
+  <img src="docs/images/editor.png" width="32%" alt="Snippet editor with a title, project, format and highlighted Onza code">
+</p>
+
+> Nido 0.5.0 requires macOS 14 or later. To [build from source](#build), install the Onza compiler separately.
 
 ## Get started
 
@@ -69,6 +90,8 @@ Right-click the menu bar icon to access up to ten recent clips. **Recently saved
 Turn on **Use Quick Menu by default** in Settings or the Quick Menu to swap the click actions. A normal click then opens the Quick Menu and a right-click opens the full panel. **Search Nido…** opens the panel from the Quick Menu.
 
 ## Memory and storage
+
+Onza powers the interface, search and snippet classification. Swift manages the menu bar, clipboard and local storage.
 
 The menu bar process watches the clipboard and owns all library writes. Opening the panel launches NidoUI, which hosts the Onza interface in WebKit. Both layouts share one page. The processes communicate over two private pipes. The interface reads the local index after each confirmed atomic write.
 
