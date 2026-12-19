@@ -63,7 +63,8 @@ swiftc -swift-version 6 -target "$(uname -m)-apple-macosx14.0" -warnings-as-erro
   macos/Library.swift macos/Channel.swift macos/Window.swift -o "$helper/Contents/MacOS/NidoUI"
 codesign --force --sign - "$helper"
 swiftc -swift-version 6 -target "$(uname -m)-apple-macosx14.0" -warnings-as-errors -O \
-  macos/Library.swift macos/Channel.swift macos/Clipboard.swift macos/main.swift -o "$contents/MacOS/Nido"
+  macos/Library.swift macos/LibraryEdits.swift macos/LibraryStore.swift macos/ImageCapture.swift \
+  macos/Channel.swift macos/Clipboard.swift macos/main.swift -o "$contents/MacOS/Nido"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 echo "Built $app"

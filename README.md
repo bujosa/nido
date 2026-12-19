@@ -163,7 +163,8 @@ You can run the native Swift checks with Xcode alone. These tests use a temporar
 ```sh
 xcrun swift-format lint --strict macos/*.swift tests/*.swift
 mkdir -p target/clips
-swiftc -swift-version 6 -warnings-as-errors macos/Library.swift macos/Clipboard.swift \
+swiftc -swift-version 6 -warnings-as-errors macos/Library.swift macos/LibraryEdits.swift \
+  macos/LibraryStore.swift macos/ImageCapture.swift macos/Clipboard.swift \
   tests/ClipboardTests.swift -o target/clips/clipboard-tests
 target/clips/clipboard-tests
 swiftc -swift-version 6 -warnings-as-errors macos/Channel.swift \
@@ -175,7 +176,8 @@ To exercise the bundled interface, build Nido and run the offscreen WebKit test 
 
 ```sh
 bash build.sh
-swiftc -swift-version 6 -warnings-as-errors macos/Library.swift macos/Clipboard.swift \
+swiftc -swift-version 6 -warnings-as-errors macos/Library.swift macos/LibraryEdits.swift \
+  macos/LibraryStore.swift macos/ImageCapture.swift macos/Clipboard.swift \
   tests/HistoryUITests.swift -o target/clips/history-ui-tests
 target/clips/history-ui-tests
 ```
