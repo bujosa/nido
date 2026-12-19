@@ -33,7 +33,7 @@ Press **⌘L** to switch between the Library and the compact menu. Your search, 
   <img src="docs/images/editor.png" width="32%" alt="Snippet editor with a title, project, format and highlighted Onza code">
 </p>
 
-> Nido 0.6.1 requires macOS 14 or later. To [build from source](#build), install the Onza compiler separately.
+> Nido 0.6.2 requires macOS 14 or later. To [build from source](#build), install the Onza compiler separately.
 
 ## Get started
 
@@ -119,7 +119,9 @@ To measure memory, use `footprint --noCategories` for Nido, NidoUI and the WebKi
 
 ## Data and privacy
 
-Capture starts paused and remembers your preference. While running, Nido checks for clipboard changes roughly every 180 ms. Copies in very quick succession may appear as a single clip. Repeating text, a file selection or an image with identical PNG bytes moves it to the top. Existing duplicates remain separate until removed. Copying a row from Nido does not add a duplicate.
+Capture starts paused and remembers your preference. While running, Nido checks for clipboard changes roughly every 180 ms. If an app announces a clip before its contents are available, Nido retries for about 10 seconds. It slows down after the first two seconds and shows a notice if the promised content never arrives. Pause and Clear cancel pending captures.
+
+Nido converts images and compares them with recent copies off the main thread. Copies in very quick succession may appear as a single clip. Repeating text, a file selection or an image with identical PNG bytes moves it to the top. Existing duplicates remain separate until removed. Copying a row from Nido does not add a duplicate.
 
 Nido retains the original Onza Clips bundle identifier and stores JSON and PNG files in `~/Library/Application Support/Onza Clips/` without extra encryption. The app uses no network services. It skips items marked as confidential, temporary or automatically generated. Some apps leave sensitive items unmarked. **Pause** capture before copying them.
 
@@ -127,8 +129,9 @@ Supported items include plain text up to 256 KiB, links, PNG and TIFF images up 
 
 ## Source layout
 
-- [src/](src/) contains the Onza interface, search and snippet classification, plus the stylesheet and JavaScript bridge to WebKit.
-- [macos/](macos/) contains the Swift code for the menu bar, clipboard, local storage and windows.
+- [app.oz](src/app.oz) owns navigation and the current library snapshot. [Onza views](src/views/) handle browsing, previews, editing, projects, preferences and confirmations.
+- [Styles](src/styles/) follow the interface components. [WebKit events](src/events/) handle keyboard shortcuts, row gestures and editor behavior. [bridge.mjs](src/bridge.mjs) passes requests and replies between Onza and WebKit.
+- [macos/](macos/) contains the Swift menu bar host and window helper. [Clipboard](macos/Clipboard.swift) reads the pasteboard, [ImageCapture](macos/ImageCapture.swift) prepares images, [LibraryEdits](macos/LibraryEdits.swift) updates saved items and [LibraryStore](macos/LibraryStore.swift) writes the index and retires unused images.
 - [assets/](assets/) contains the app icons and [asset notice](assets/NOTICE.md).
 - [tests/](tests/) contains the native tests. The Onza tests live alongside the code in [clips.oz](src/clips.oz) and [links.oz](src/links.oz).
 - [docs/images/](docs/images/) contains the screenshots shown above.
@@ -151,10 +154,8 @@ Run the following checks from the repository root. The first group uses Onza, No
 ```sh
 onza check src/app.oz
 onza test src/app.oz
-onza fmt --check src/app.oz
-onza fmt --check src/clips.oz
-onza fmt --check src/links.oz
-node --check src/bridge.mjs
+for file in src/*.oz src/views/*.oz; do onza fmt --check "$file" || exit 1; done
+for file in src/bridge.mjs src/events/*.mjs; do node --check "$file" || exit 1; done
 shellcheck build.sh
 ```
 
@@ -163,7 +164,8 @@ You can run the native Swift checks with Xcode alone. These tests use a temporar
 ```sh
 xcrun swift-format lint --strict macos/*.swift tests/*.swift
 mkdir -p target/clips
-swiftc -swift-version 6 -warnings-as-errors macos/Library.swift macos/Clipboard.swift \
+swiftc -swift-version 6 -warnings-as-errors macos/Library.swift macos/LibraryEdits.swift \
+  macos/LibraryStore.swift macos/ImageCapture.swift macos/Clipboard.swift \
   tests/ClipboardTests.swift -o target/clips/clipboard-tests
 target/clips/clipboard-tests
 swiftc -swift-version 6 -warnings-as-errors macos/Channel.swift \
@@ -175,7 +177,8 @@ To exercise the bundled interface, build Nido and run the offscreen WebKit test 
 
 ```sh
 bash build.sh
-swiftc -swift-version 6 -warnings-as-errors macos/Library.swift macos/Clipboard.swift \
-  tests/HistoryUITests.swift -o target/clips/history-ui-tests
+swiftc -swift-version 6 -warnings-as-errors macos/Library.swift macos/LibraryEdits.swift \
+  macos/LibraryStore.swift macos/ImageCapture.swift macos/Clipboard.swift \
+  macos/InterfaceAssets.swift tests/HistoryUITests.swift -o target/clips/history-ui-tests
 target/clips/history-ui-tests
 ```

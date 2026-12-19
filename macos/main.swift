@@ -82,10 +82,13 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
   }
 
   @objc private func poll() {
-    let previous = clipboard.library.recent.first?.id
-    if clipboard.poll() {
-      updateStatus(recorded: previous != clipboard.library.recent.first?.id)
-      notify()
+    guard clipboard.needsPoll else { return }
+    Task {
+      let previous = clipboard.library.recent.first?.id
+      if await clipboard.poll() {
+        updateStatus(recorded: previous != clipboard.library.recent.first?.id)
+        notify()
+      }
     }
   }
 
@@ -241,11 +244,11 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
 
   private func receive(_ message: Message) {
     let id = message.id ?? ""
-    var result = Message(action: "reply", request: message.request)
+    guard let channel else { return }
     do {
       switch message.action {
       case "idle":
-        if message.request == generation { channel?.close() }
+        if message.request == generation { channel.close() }
         return
       case "quit":
         NSApp.terminate(nil)
@@ -254,6 +257,17 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
       case "quick-on", "quick-off":
         quickPrimary = message.action == "quick-on"
         updateStatus()
+      case "import":
+        // A suspended import must never reply to a new helper reusing the same request ID.
+        Task {
+          guard self.channel === channel else { return }
+          do {
+            try await clipboard.importCurrent()
+            updateStatus(recorded: true)
+            reply(to: message, on: channel)
+          } catch { reply(to: message, on: channel, error: error) }
+        }
+        return
       case "copy": try clipboard.copy(id)
       case "open-link":
         guard let link = clipboard.library.find(id)?.webLink else {
@@ -267,17 +281,24 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
           message.action, id: id, name: message.name ?? "",
           body: message.body ?? "", language: message.language ?? "",
           limit: message.limit ?? 0, project: message.project ?? "", otherID: message.otherID ?? "")
-        updateStatus(recorded: message.action == "import")
+        updateStatus()
       }
+      reply(to: message, on: channel)
+    } catch { reply(to: message, on: channel, error: error) }
+  }
+
+  private func reply(to message: Message, on channel: Channel, error: Error? = nil) {
+    var result = Message(action: "reply", request: message.request)
+    if let error {
+      result.failure =
+        (error as? ClipError)?.message
+        ?? "Nido couldn’t save the change. Check the available storage on this Mac."
+    } else {
       result.quick = quickPrimary
       result.notice = clipboard.notice
       result.blocked = clipboard.blocked
-    } catch let error as ClipError {
-      result.failure = error.message
-    } catch {
-      result.failure = "Nido couldn’t save the change. Check the available storage on this Mac."
     }
-    channel?.send(result)
+    channel.send(result)
   }
 
   func applicationWillTerminate(_ notification: Notification) {

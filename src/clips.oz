@@ -23,24 +23,6 @@ model Library {
   quick: Bool
 }
 
-model Shortcut {
-  action: String
-  keys: String
-}
-
-let shortcuts = [
-  Shortcut(action: "Switch menu and library", keys: "⌘ L"),
-  Shortcut(action: "Search", keys: "⌘ F"),
-  Shortcut(action: "New item", keys: "⌘ N"),
-  Shortcut(action: "Switch tabs", keys: "⌘ 1–4"),
-  Shortcut(action: "Move through results", keys: "↑ ↓"),
-  Shortcut(action: "Preview in menu", keys: "Space"),
-  Shortcut(action: "Delete a focused item", keys: "⌫"),
-  Shortcut(action: "Copy selection", keys: "↵"),
-  Shortcut(action: "Save item", keys: "⌘ ↵"),
-  Shortcut(action: "Hide Nido", keys: "Esc  /  ⌘ W")
-]
-
 fn editor_stats(body: String, lang: String) -> String {
   if lang == "Plain text" {
     if body.len() == 1 { return "1 character" }

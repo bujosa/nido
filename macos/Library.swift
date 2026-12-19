@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 
 struct Clip: Codable {
+  static let maxText = 256 * 1024
   var id = UUID()
   var name = ""
   var body: String

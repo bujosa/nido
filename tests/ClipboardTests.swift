@@ -3,7 +3,51 @@ import AppKit
 // Use real NSPasteboard representations in a private pasteboard and a fresh library.
 @main
 struct ClipboardTests {
-  static func main() throws {
+  // Run the real conversion, then let the menu act before the result reaches the store.
+  @MainActor static func checkInterruptedImage(board: NSPasteboard, folder: URL, bytes: Data)
+    async throws
+  {
+    @MainActor final class Interruption {
+      weak var clipboard: Clipboard?
+      var action = "clear"
+
+      func interrupt() throws {
+        guard let clipboard else { preconditionFailure("Missing clipboard") }
+        try clipboard.update(action)
+        if action == "pause" { try clipboard.update("resume") }
+      }
+    }
+    let interruption = Interruption()
+    let clips = try Clipboard(board: board, folder: folder) { data, recent, folder in
+      let image = try await ImageCapture().prepare(data, recent: recent, folder: folder)
+      try await interruption.interrupt()
+      return image
+    }
+    interruption.clipboard = clips
+    try clips.update("resume")
+    for action in ["clear", "pause"] {
+      interruption.action = action
+      board.clearContents()
+      precondition(board.setData(bytes, forType: .png))
+      await expectPoll(clips, changed: false)
+      await expectPoll(clips, changed: false)
+      precondition(clips.library.recent.isEmpty)
+      let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+      precondition(files == ["clips.json"])
+    }
+    print("PASS in-flight images stay cleared across Clear and Pause / Resume")
+  }
+
+  @MainActor static func expectPoll(
+    _ clips: Clipboard, changed: Bool = true,
+    now: TimeInterval = ProcessInfo.processInfo.systemUptime,
+    file: StaticString = #file, line: UInt = #line
+  ) async {
+    let result = await clips.poll(now: now)
+    precondition(result == changed, "Unexpected poll result", file: file, line: line)
+  }
+
+  @MainActor static func main() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let board = NSPasteboard.withUniqueName()
     defer {
@@ -21,52 +65,85 @@ struct ClipboardTests {
     precondition(clips.library.paused && clips.library.limit == 100)
     put("before consent")
     try clips.update("resume")
-    precondition(!clips.poll() && clips.library.recent.isEmpty)
-    try clips.update("import")
+    await expectPoll(clips, changed: false)
+    precondition(clips.library.recent.isEmpty)
+    try await clips.importCurrent()
     precondition(clips.library.recent.first?.body == "before consent")
-    precondition(!clips.poll())
+    await expectPoll(clips, changed: false)
     try clips.update("clear")
     try clips.update("pause")
     put("while paused")
     do {
-      try clips.update("import")
+      try await clips.importCurrent()
       preconditionFailure("must not read while paused")
     } catch is ClipError {}
     try clips.update("resume")
-    precondition(!clips.poll() && clips.library.recent.isEmpty)
+    await expectPoll(clips, changed: false)
+    precondition(clips.library.recent.isEmpty)
     for marker in Clipboard.excluded {
       put("ignored")
       board.setData(Data(), forType: .init(marker))
-      precondition(!clips.poll() && clips.library.recent.isEmpty)
+      await expectPoll(clips, changed: false)
+      precondition(clips.library.recent.isEmpty)
       do {
-        try clips.update("import")
+        try await clips.importCurrent()
         preconditionFailure("manual import bypassed an exclusion marker")
       } catch is ClipError {}
       precondition(clips.library.recent.isEmpty)
     }
     put(" \n\t")
-    precondition(!clips.poll())
-    put(String(repeating: "x", count: Clipboard.maxText + 1))
-    precondition(clips.poll() && !clips.notice.isEmpty && clips.library.recent.isEmpty)
+    await expectPoll(clips, changed: false)
+    put(String(repeating: "x", count: Clip.maxText + 1))
+    await expectPoll(clips)
+    precondition(!clips.notice.isEmpty && clips.library.recent.isEmpty)
     print("PASS paused startup, exclusion markers and size limits")
 
     // Some applications declare the new type and supply its bytes a tick later.
     board.declareTypes([.string], owner: nil)
-    precondition(!clips.poll())
+    await expectPoll(clips, changed: false)
     precondition(board.setString("delayed", forType: .string))
-    precondition(clips.poll() && clips.library.recent.first?.body == "delayed")
-    precondition(!clips.poll())
+    await expectPoll(clips)
+    precondition(clips.library.recent.first?.body == "delayed")
+    await expectPoll(clips, changed: false)
     try clips.update("clear")
+    // Several empty polls can precede the promised bytes without a change of owner.
+    board.declareTypes([.string], owner: nil)
+    for tick in 0..<6 {
+      await expectPoll(clips, changed: false, now: Double(tick) * 0.18)
+    }
+    precondition(board.setString("late delivery", forType: .string))
+    await expectPoll(clips, now: 1.1)
+    await expectPoll(clips, changed: false, now: 1.3)
+    precondition(clips.library.recent.map(\.body) == ["late delivery"])
+    board.declareTypes([.string], owner: nil)
+    await expectPoll(clips, changed: false, now: 2)
+    await expectPoll(clips, changed: false, now: 4.1)
+    await expectPoll(clips, now: 12.2)
+    precondition(!clips.notice.isEmpty)
+    await expectPoll(clips, changed: false, now: 13)
+    put("next owner")
+    await expectPoll(clips, now: 13.1)
+    precondition(clips.library.recent.first?.body == "next owner" && clips.notice.isEmpty)
+    board.declareTypes([.string], owner: nil)
+    await expectPoll(clips, changed: false)
+    try clips.update("clear")
+    precondition(board.setString("cleared", forType: .string))
+    await expectPoll(clips, changed: false)
+    precondition(clips.library.recent.isEmpty)
+    print("PASS late delivery, timeout notice, owner changes and cancellation on Clear")
+
     let active = try Clipboard(board: board, folder: folder)
-    precondition(!active.library.paused && !active.poll())
+    await expectPoll(active, changed: false)
+    precondition(!active.library.paused)
     put("after restart")
-    precondition(active.poll() && active.library.recent.first?.body == "after restart")
+    await expectPoll(active)
+    precondition(active.library.recent.first?.body == "after restart")
     try active.update("clear")
     print("PASS delayed contents, active relaunch and no replay")
 
     let address = "https://GitHub.com/fieldnotes/atlas/pull/42?tab=files#changes"
     put(address)
-    precondition(clips.poll())
+    await expectPoll(clips)
     let link = clips.library.recent[0]
     let display = "github.com/fieldnotes/atlas/pull/42"
     precondition(link.quickTitle == display && link.row["address"] as? String == display)
@@ -76,7 +153,8 @@ struct ClipboardTests {
     let savedLink = clips.library.saved[0]
     precondition(savedLink.quickTitle == "Review" && savedLink.webLink?.address == display)
     try clips.copy(savedLink.id.uuidString)
-    precondition(board.string(forType: .string) == address && !clips.poll())
+    await expectPoll(clips, changed: false)
+    precondition(board.string(forType: .string) == address)
     try clips.update("remove", id: savedLink.id.uuidString)
     try clips.update("clear")
     for text in [
@@ -95,7 +173,7 @@ struct ClipboardTests {
 
     for n in 1...105 {
       put("copy \(n)")
-      precondition(clips.poll())
+      await expectPoll(clips)
     }
     precondition(clips.library.recent.map(\.body) == (6...105).reversed().map { "copy \($0)" })
     let original = clips.library.recent[80]
@@ -109,12 +187,15 @@ struct ClipboardTests {
       preconditionFailure("invalid limit accepted")
     } catch is ClipError {}
     put("copy 98")
-    precondition(clips.poll() && clips.library.recent.first?.body == "copy 98")
+    await expectPoll(clips)
+    precondition(clips.library.recent.first?.body == "copy 98")
     precondition(clips.library.recent.filter { $0.body == "copy 98" }.count == 1)
     put("new")
-    precondition(clips.poll() && clips.library.recent.count == 10)
+    await expectPoll(clips)
+    precondition(clips.library.recent.count == 10)
     try clips.update("clear")
-    precondition(clips.library.recent.isEmpty && !clips.poll())
+    await expectPoll(clips, changed: false)
+    precondition(clips.library.recent.isEmpty)
     precondition(board.string(forType: .string) == "new")
     print("PASS 100 newest, shrink to 10, deduplication and independent saved copies")
 
@@ -128,9 +209,10 @@ struct ClipboardTests {
     precondition(loaded.library.limit == 10 && loaded.library.paused)
     precondition(loaded.library.saved.count == 2 && loaded.library.saved[0].name == "Greeting")
     try loaded.update("resume")
-    precondition(!loaded.poll())
+    await expectPoll(loaded, changed: false)
     try loaded.copy(id)
-    precondition(board.string(forType: .string) == code && !loaded.poll())
+    await expectPoll(loaded, changed: false)
+    precondition(board.string(forType: .string) == code)
     try loaded.update("remove", id: id)
     precondition(loaded.library.saved.count == 1 && loaded.library.find(id) == nil)
     print("PASS relaunch, pause, edit, exact multiline Unicode copy, no self-capture and deletion")
@@ -241,23 +323,25 @@ struct ClipboardTests {
     try Data("file".utf8).write(to: url)
     board.clearContents()
     precondition(board.writeObjects([url as NSURL]))
-    precondition(loaded.poll() && loaded.library.recent[0].paths == [url.path])
+    await expectPoll(loaded)
+    precondition(loaded.library.recent[0].paths == [url.path])
     let fileClip = loaded.library.recent[0]
     precondition(fileClip.row["language"] as? String == "Files")
     try loaded.update(
       "save", id: fileClip.id.uuidString, name: "PDF", body: fileClip.body, language: "Files")
     try loaded.copy(loaded.library.saved[0].id.uuidString)
     precondition(URL(string: board.string(forType: .fileURL)!)?.path == url.path)
-    precondition(!loaded.poll())
+    await expectPoll(loaded, changed: false)
     print("PASS Finder file reference round trip")
 
     let frame = NSBitmapImageRep(
       bitmapDataPlanes: nil, pixelsWide: 3, pixelsHigh: 2,
       bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
       colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    let bytes = frame.representation(using: .png, properties: [:])!
     board.clearContents()
-    precondition(board.setData(frame.representation(using: .png, properties: [:])!, forType: .png))
-    precondition(loaded.poll())
+    precondition(board.setData(bytes, forType: .png))
+    await expectPoll(loaded)
     let image = loaded.library.recent[0]
     let preview = try loaded.picture(image.id.uuidString, thumbnail: true)
     precondition(!preview.isEmpty && image.language == "Imagen")
@@ -267,7 +351,8 @@ struct ClipboardTests {
     let imageID = loaded.library.saved[0].id.uuidString
     try loaded.update("clear")
     try loaded.copy(imageID)
-    precondition(board.data(forType: .png) != nil && !loaded.poll())
+    await expectPoll(loaded, changed: false)
+    precondition(board.data(forType: .png) != nil)
     try loaded.update("remove", id: imageID)
     let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
     precondition(!files.contains { $0.hasSuffix(".png") })
@@ -275,21 +360,21 @@ struct ClipboardTests {
     print(
       "PASS thumbnail, saved image survives clearing, final asset removal preserves original files")
 
-    func capturePixel(_ red: UInt8) -> Clip {
+    func capturePixel(_ red: UInt8) async -> Clip {
       frame.bitmapData![0] = red
       frame.bitmapData![3] = 255
       board.clearContents()
       precondition(
         board.setData(frame.representation(using: .png, properties: [:])!, forType: .png))
-      precondition(loaded.poll())
+      await expectPoll(loaded)
       return loaded.library.recent[0]
     }
     func asset(_ clip: Clip) -> URL {
       folder.appendingPathComponent(clip.image!.uuidString + ".png")
     }
-    let red = capturePixel(255)
-    let black = capturePixel(0)
-    let repeated = capturePixel(255)
+    let red = await capturePixel(255)
+    let black = await capturePixel(0)
+    let repeated = await capturePixel(255)
     precondition(loaded.library.recent.map(\.image) == [red.image, black.image])
     precondition(loaded.library.images.count == 2)
     let change = board.changeCount
@@ -297,7 +382,8 @@ struct ClipboardTests {
     precondition(!FileManager.default.fileExists(atPath: asset(red).path))
     precondition(FileManager.default.fileExists(atPath: asset(black).path))
     precondition(loaded.library.recent.map(\.id) == [black.id])
-    precondition(!loaded.poll() && board.changeCount == change)
+    await expectPoll(loaded, changed: false)
+    precondition(board.changeCount == change)
     do {
       _ = try loaded.picture(repeated.id.uuidString, thumbnail: true)
       preconditionFailure("deleted thumbnail still available")
@@ -305,18 +391,19 @@ struct ClipboardTests {
     try loaded.update("clear")
     let cleared = try Clipboard(board: board, folder: folder)
     precondition(cleared.library.recent.isEmpty && cleared.library.pendingImageRemovals == nil)
-    precondition(!cleared.poll() && board.changeCount == change)
+    await expectPoll(cleared, changed: false)
+    precondition(board.changeCount == change)
     let cleanFiles = try FileManager.default.contentsOfDirectory(atPath: folder.path)
     precondition(Set(cleanFiles) == ["clips.json", url.lastPathComponent])
     print("PASS exact image deduplication, individual History deletion, Clear and relaunch")
 
-    let evicted = capturePixel(64)
+    let evicted = await capturePixel(64)
     for n in 1...10 {
       put("eviction \(n)")
-      precondition(loaded.poll())
+      await expectPoll(loaded)
     }
     precondition(!FileManager.default.fileExists(atPath: asset(evicted).path))
-    let blocked = capturePixel(192)
+    let blocked = await capturePixel(192)
     let target = asset(blocked)
     let manager = FileManager.default
     let unrelated = folder.appendingPathComponent(UUID().uuidString + ".png")
@@ -353,5 +440,7 @@ struct ClipboardTests {
     let onDisk = try JSONDecoder().decode(Library.self, from: Data(contentsOf: index))
     precondition(onDisk.pendingImageRemovals == nil)
     print("PASS interrupted cleanup ignores missing files and rechecks saved references")
+    try await checkInterruptedImage(
+      board: board, folder: folder.appendingPathComponent("interrupted"), bytes: bytes)
   }
 }

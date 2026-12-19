@@ -38,12 +38,7 @@ final class HistoryUITests: NSObject, WKURLSchemeHandler, WKScriptMessageHandler
         data = try clips.picture(url.lastPathComponent, thumbnail: url.path.hasPrefix("/thumb/"))
         type = "image/png"
       } else {
-        let types = [
-          "/index.html": "text/html", "/app.js": "text/javascript",
-          "/extern/bridge.mjs": "text/javascript", "/styles.css": "text/css",
-          "/nido.svg": "image/svg+xml",
-        ]
-        guard let mime = types[url.path] else { throw URLError(.badURL) }
+        guard let mime = InterfaceAssets.mimeTypes[url.path] else { throw URLError(.badURL) }
         data = try Data(contentsOf: assets.appendingPathComponent(url.path))
         type = mime
       }
@@ -94,7 +89,8 @@ final class HistoryUITests: NSObject, WKURLSchemeHandler, WKScriptMessageHandler
     for text in ["A sample note", "https://example.com/a-long-address-for-testing"] {
       board.clearContents()
       board.setString(text, forType: .string)
-      precondition(clips.poll())
+      let recorded = await clips.poll()
+      precondition(recorded)
     }
     let frame = NSBitmapImageRep(
       bitmapDataPlanes: nil, pixelsWide: 12, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
@@ -110,7 +106,8 @@ final class HistoryUITests: NSObject, WKURLSchemeHandler, WKScriptMessageHandler
     }
     board.clearContents()
     board.setData(frame.representation(using: .png, properties: [:])!, forType: .png)
-    precondition(clips.poll())
+    let capturedImage = await clips.poll()
+    precondition(capturedImage)
     let image = clips.library.recent[0]
     try clips.update(
       "save", id: image.id.uuidString, name: "Palette", body: image.body, language: "Image",
