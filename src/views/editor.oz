@@ -21,7 +21,6 @@ view ItemEditor(
   state failure: String = ""
 
   derived attachment = lang == "Image" || lang == "Files"
-  derived numbered = lang != "Plain text" && content.len() < 32000
   derived valid = can_save(title, content) && project.trim().len() <= 60
 
   on_mount { ui.focus("name") }
@@ -51,7 +50,7 @@ view ItemEditor(
     }
     busy = true
     failure = ""
-    let result = transact("save", current.id, title.trim(), content, lang, 0, project.trim(), "")
+    let result = saveClip(current.id, title.trim(), content, lang, project.trim())
     busy = false
     match result {
       ok(value) => { saved(value) }
@@ -70,13 +69,13 @@ view ItemEditor(
         page: "edit", heading: editor_heading(current, initial_format), data: data,
         error: if failure == "" { error } else { failure }, back: cancel, resize: resize
       ) {
-        Column(class: "editor content", key: "editor", gap: 16) {
-          Column(class: if attachment { "fields attachment" } else { "fields" }, gap: 14) {
-            Column(class: "field title-field", gap: 6) {
-              Row(class: "field-header", compact: "keep") {
-                Text("Title", class: "label")
+        Column(class: "scroll stretch fill", key: "editor", gap: 16) {
+          Column(gap: 14) {
+            Column(gap: 6) {
+              Row {
+                Text("Title")
                 if title.trim().len() >= 80 {
-                  Text("{title.trim().len()} / 100", class: if title.trim().len() > 100 { "limit exceeded" } else { "limit" })
+                  Text("{title.trim().len()} / 100", class: if title.trim().len() > 100 { "error" } else { "muted" })
                 }
               }
               Input(
@@ -85,33 +84,33 @@ view ItemEditor(
                 control_id: "name"
               )
             }
-            Column(class: "field project-field", gap: 6) {
-              Row(class: "field-header", compact: "keep") {
-                Text("Project", class: "label")
+            Column(gap: 6) {
+              Row {
+                Text("Project")
                 if project.trim().len() >= 45 {
-                  Text("{project.trim().len()} / 60", class: if project.trim().len() > 60 { "limit exceeded" } else { "limit" })
+                  Text("{project.trim().len()} / 60", class: if project.trim().len() > 60 { "error" } else { "muted" })
                 } else {
                   Button(
-                    "Choose", class: "choose-project", accessibility_label: "Choose project",
+                    "Choose", accessibility_label: "Choose project",
                     on_click: () => { assigning = true }
                   )
                 }
               }
-              Row(class: "input-wrap", compact: "keep", gap: 0) {
-                Text("", class: "glyph files")
+              Row(gap: 0) {
+                Text("", class: "symbol:folder")
                 Input(value: bind project, label: "Project (optional)", placeholder: "Optional", control_id: "project")
               }
             }
             if !attachment {
-              Column(class: "field format-field", gap: 6) {
-                Text("Format", class: "label")
-                Row(class: "input-wrap language", compact: "keep", gap: 0) {
+              Column(gap: 6) {
+                Text("Format")
+                Row(gap: 0) {
                   if lang == "Onza" {
-                    Image(src: "./onza.svg", alt: "", class: "language-logo")
+                    Image(src: "./onza.svg", alt: "", class: "tile")
                   } else {
                     Text(
                       "",
-                      class: if lang == "Plain text" { "glyph lines" } else if lang == "Shell" { "glyph terminal" } else { "glyph code" }
+                      class: if lang == "Plain text" { "symbol:doc.text" } else if lang == "Shell" { "symbol:terminal" } else { "symbol:chevron.left.forwardslash.chevron.right" }
                     )
                   }
                   Select(value: bind lang, options: languages, label: "Format")
@@ -119,36 +118,30 @@ view ItemEditor(
               }
             }
             if data.wide && current.id != "" {
-              Row(class: "origin", compact: "keep") {
-                Text("", class: if current.name == "" { "glyph history" } else { "glyph bookmark" })
+              Row {
+                Text("", class: if current.name == "" { "symbol:clock" } else { "symbol:bookmark" })
                 Text(if current.name == "" { "Copied {current.stamp}" } else { "Saved {current.stamp}" })
               }
             }
           }
-          Column(class: "canvas", gap: 0) {
-            Row(class: "canvas-head", compact: "keep", gap: 8) {
-              Text("", class: if attachment { "glyph files" } else if lang == "Plain text" { "glyph lines" } else { "glyph code" })
-              Text(if attachment { lang } else if lang == "Plain text" { "Content" } else { "Code" }, class: "label")
-              if !attachment { Text(editor_stats(content, lang), class: "limit") }
+          Column(gap: 0) {
+            Row(gap: 8) {
+              Text("", class: if attachment { "symbol:folder" } else if lang == "Plain text" { "symbol:doc.text" } else { "symbol:chevron.left.forwardslash.chevron.right" })
+              Text(if attachment { lang } else if lang == "Plain text" { "Content" } else { "Code" })
+              if !attachment { Text(editor_stats(content, lang), class: "muted") }
             }
             if attachment {
-              Column(class: "attachment-body", gap: 10) {
+              Column(gap: 10) {
                 if lang == "Image" {
-                  Image(src: "./image/{current.id}", alt: "Image preview", class: "picture")
+                  Image(src: "./image/{current.id}", alt: "Image preview")
                 }
-                Text(content, class: "paths")
+                Text(content)
               }
             } else {
-              Column(class: if numbered { "draft numbered" } else { "draft" }, gap: 0) {
-                if numbered {
-                  Text(line_numbers(content), class: "gutter")
-                  if lang == "Onza" {
-                    CodeBlock(code: content + "\n ", lang: lang, copyable: false, class: "mirror")
-                  }
-                }
+              Column(gap: 0) {
                 Textarea(
                   value: bind content, label: "Content", control_id: "content", rows: 9,
-                  class: if lang == "Plain text" { "note" } else { "source" },
+                  class: if lang == "Plain text" { "" } else if lang == "Onza" { "source onza" } else { "source" },
                   placeholder: if lang == "Plain text" { "Write or paste your text here…" } else { "Write or paste your code here…" },
                   on_submit: save_item
                 )
@@ -157,15 +150,15 @@ view ItemEditor(
           }
         }
         if discard {
-          Row(class: "bottom discard", compact: "keep", key: "discard") {
-            Text("Discard changes?", class: "label")
+          Row(key: "discard") {
+            Text("Discard changes?")
             Button("Keep editing", class: "secondary", control_id: "keep", on_click: cancel)
             Button("Discard", class: "danger", on_click: back)
           }
         } else {
-          Row(class: "bottom form-actions", compact: "keep", key: "actions") {
+          Row(key: "actions") {
             Button("Cancel", class: "secondary", on_click: cancel)
-            Text("⌘ ↵", class: "shortcut")
+            Text("⌘ ↵", class: "muted stretch")
             Button(
               if busy { "Saving…" } else if current.name != "" { "Save changes" } else { "Save" },
               class: "primary", control_id: "save", disabled: busy || !valid, on_click: save_item

@@ -146,7 +146,7 @@ struct ClipboardTests {
     await expectPoll(clips)
     let link = clips.library.recent[0]
     let display = "github.com/fieldnotes/atlas/pull/42"
-    precondition(link.quickTitle == display && link.row["address"] as? String == display)
+    precondition(link.quickTitle == display && link.webLink?.address == display)
     precondition(link.webLink?.url.absoluteString == address)
     try clips.update(
       "save", id: link.id.uuidString, name: "Review", body: address, language: "Plain text")
@@ -219,17 +219,17 @@ struct ClipboardTests {
 
     let legacy = Clip(
       name: "Mi nota", body: "Texto", language: "Texto", stamp: "18 dic · 21:30", project: "Código")
-    precondition(legacy.row["stamp"] as? String == "Dec 18 · 21:30")
-    precondition(legacy.row["language"] as? String == "Plain text")
+    precondition(legacy.displayStamp == "Dec 18 · 21:30")
+    precondition(legacy.displayLanguage == "Plain text")
     precondition(
-      legacy.row["body"] as? String == "Texto" && legacy.row["project"] as? String == "Código")
-    precondition(legacy.row["name"] as? String == "Mi nota")
+      legacy.body == "Texto" && legacy.project == "Código")
+    precondition(legacy.name == "Mi nota")
     let oldIndex = try JSONEncoder().encode(Library(saved: [legacy]))
     var migrated = try JSONDecoder().decode(Library.self, from: oldIndex)
     precondition(migrated.projects == nil && migrated.projectNames == ["Código"])
     try migrated.changeProject(from: "Código", to: "Notes")
     precondition(migrated.saved[0].project == "Notes" && migrated.projectNames == ["Notes"])
-    precondition(Clip(body: "", language: "Otro código").row["language"] as? String == "Other code")
+    precondition(Clip(body: "", language: "Otro código").displayLanguage == "Other code")
     precondition(Clip(body: "", stamp: "Jan 2 · 08:00").displayStamp == "Jan 2 · 08:00")
     precondition(Clip.storedLanguage("Other code") == "Otro código")
     precondition(Clip.storedLanguage("Rust") == "Rust")
@@ -279,8 +279,6 @@ struct ClipboardTests {
     let reopened = try Clipboard(board: board, folder: folder)
     precondition(reopened.library.saved.map(\.id) == savedIDs)
     precondition(reopened.library.projectNames.contains("Studio"))
-    let snapshot = reopened.library.snapshot(blocked: false, notice: "", wide: false, quick: false)
-    precondition((snapshot["projects"] as? [String])?.contains("Studio") == true)
     for invalid in ["", "  ", "Studio", " studio ", "a\nb", String(repeating: "n", count: 61)] {
       do {
         try loaded.update("create-project", name: invalid)
@@ -326,7 +324,7 @@ struct ClipboardTests {
     await expectPoll(loaded)
     precondition(loaded.library.recent[0].paths == [url.path])
     let fileClip = loaded.library.recent[0]
-    precondition(fileClip.row["language"] as? String == "Files")
+    precondition(fileClip.displayLanguage == "Files")
     try loaded.update(
       "save", id: fileClip.id.uuidString, name: "PDF", body: fileClip.body, language: "Files")
     try loaded.copy(loaded.library.saved[0].id.uuidString)
@@ -347,7 +345,7 @@ struct ClipboardTests {
     precondition(!preview.isEmpty && image.language == "Imagen")
     try loaded.update(
       "save", id: image.id.uuidString, name: "PNG", body: image.body, language: "Image")
-    precondition(image.row["language"] as? String == "Image")
+    precondition(image.displayLanguage == "Image")
     let imageID = loaded.library.saved[0].id.uuidString
     try loaded.update("clear")
     try loaded.copy(imageID)

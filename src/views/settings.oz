@@ -24,11 +24,11 @@ view Settings(
 ) uses [ui] {
   render {
     Sheet(page: "settings", heading: "Settings", data: data, error: error, back: back, resize: resize) {
-      Column(class: "content prefs", key: "preferences", gap: 16) {
-        Column(class: "preferences", gap: 18) {
-          Column(class: "setting", gap: 8) {
-            Row(class: "setting-head", compact: "keep", gap: 8) {
-              Text("", class: "glyph clipboard")
+      Column(class: "scroll stretch fill", key: "preferences", gap: 16) {
+        Column(gap: 18) {
+          Column(class: "card stretch", gap: 8) {
+            Row(class: "stretch", gap: 8) {
+              Text("", class: "symbol:doc.on.clipboard")
               Subheading("Clipboard capture")
               CaptureStatus(data: data)
               Button(if data.paused { "Resume" } else { "Pause" }, class: "secondary", on_click: toggle)
@@ -38,16 +38,16 @@ view Settings(
               class: "helper"
             )
             if !data.paused && !data.blocked {
-              Button("Add current clip", class: "inline", disabled: busy, on_click: add_current)
+              Button("Add current clip", disabled: busy, on_click: add_current)
             }
           }
-          Column(class: "setting", gap: 9) {
-            Row(class: "setting-head", compact: "keep", gap: 8) {
-              Text("", class: "glyph history")
+          Column(class: "card stretch", gap: 9) {
+            Row(class: "stretch", gap: 8) {
+              Text("", class: "symbol:clock")
               Subheading("History limit")
-              Text("{data.recent.len()} of {data.limit}", class: "limit")
+              Text("{data.recent.len()} of {data.limit}", class: "muted")
             }
-            Row(class: "limits", compact: "keep", gap: 4) {
+            Row(gap: 4) {
               for value in [10, 25, 50, 100] {
                 Button(
                   "{value}", class: "tab", accessibility_label: "Keep {value} clips", active: data.limit == value,
@@ -57,13 +57,13 @@ view Settings(
             }
             Text("Older clips drop off first. Saved items stay in your library.", class: "helper")
           }
-          Column(class: "setting", gap: 8) {
-            Row(class: "setting-head", compact: "keep", gap: 8) {
-              Text("", class: "glyph quick")
+          Column(class: "card stretch", gap: 8) {
+            Row(class: "stretch", gap: 8) {
+              Text("", class: "symbol:bolt")
               Subheading("Use Quick Menu by default")
               Button(
                 if data.quick { "On" } else { "Off" }, accessibility_label: "Use Quick Menu by default",
-                class: "switch", active: data.quick, disabled: busy, on_click: toggle_quick
+                active: data.quick, disabled: busy, on_click: toggle_quick
               )
             }
             Text(
@@ -76,20 +76,20 @@ view Settings(
             )
           }
         }
-        Column(class: "shortcuts", gap: 0) {
-          Row(class: "setting-head", compact: "keep", gap: 8) {
-            Text("", class: "glyph keyboard")
+        Column(gap: 0) {
+          Row(class: "stretch", gap: 8) {
+            Text("", class: "symbol:keyboard")
             Subheading("Keyboard shortcuts")
           }
           for shortcut in shortcuts {
-            Row(class: "key-row", compact: "keep", justify: "between") {
+            Row {
               Text(shortcut.action)
-              Text(shortcut.keys, class: "keycap")
+              Text(shortcut.keys, class: "muted")
             }
           }
         }
       }
-      Row(class: "bottom form-actions", compact: "keep", justify: "between") {
+      Row {
         Button("Clear history", class: "danger", disabled: data.recent.is_empty(), on_click: clear)
         Button("Quit Nido", class: "secondary", on_click: quit)
       }

@@ -1,35 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-out="$PWD/target/clips"
 onza="${ONZA:-onza}"
-if ! command -v "$onza" >/dev/null; then
-  echo "Install the Onza CLI or set ONZA to the absolute path of the compiler." >&2
-  exit 1
+mode="${1:-build}"
+case "$mode" in
+  build) out="$PWD/target/clips" ;;
+  test) out="$PWD/target/test" ;;
+  *) echo "Usage: bash build.sh [build|test]" >&2; exit 1 ;;
+esac
+"$onza" build --target appkit --out "$out"
+kit="$out/appkit"
+options=(-swift-version 6 -target "$(uname -m)-apple-macosx14.0" -warnings-as-errors)
+library=(macos/Library.swift macos/LibraryEdits.swift macos/LibraryStore.swift macos/ImageCapture.swift macos/Clipboard.swift)
+sources=("${library[@]}" macos/Window.swift "$kit/Program.swift" "$kit/Runtime.swift" "$kit/Controls.swift" "$kit/Source.swift" "$kit/Binding0.swift")
+if [[ "$mode" == test ]]; then
+  swiftc "${options[@]}" "${library[@]}" tests/ClipboardTests.swift -o "$out/clipboard-tests"
+  "$out/clipboard-tests"
+  swiftc "${options[@]}" -D ONZA_TEST "${sources[@]}" "$kit/Host.swift" -o "$out/domain-tests"
+  "$out/domain-tests"
+  swiftc "${options[@]}" "${sources[@]}" tests/BindingTests.swift -o "$out/binding-tests"
+  "$out/binding-tests"
+  exit
 fi
-"$onza" build --out "$out"
-app="$out/Nido.app"
+# A new output path prevents an older web bundle from surviving a rebuild.
+app="$out/native/Nido.app"
 contents="$app/Contents"
-helper="$contents/Helpers/NidoUI.app"
-resources="$helper/Contents/Resources"
-mkdir -p "$resources/extern/events" "$contents/MacOS" "$contents/Resources" "$helper/Contents/MacOS"
-cp "$out/web/app.js" "$out/web/styles.css" "$resources/"
-cp "$out/web/extern/bridge.mjs" "$resources/extern/"
-cp src/events/*.mjs "$resources/extern/events/"
-cp assets/nido.svg assets/onza.svg "$resources/"
-cp assets/NOTICE.md "$resources/"
-cat > "$resources/index.html" <<'HTML'
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src clips: 'unsafe-inline'; script-src clips:; img-src clips: data:; base-uri 'none'; form-action 'none'">
-  <title>Nido</title>
-  <link rel="stylesheet" href="./styles.css">
-</head>
-<body spellcheck="false" autocorrect="off" autocapitalize="off"><div id="app"></div><script type="module" src="./app.js"></script></body>
-</html>
-HTML
+resources="$contents/Resources"
+mkdir -p "$contents/MacOS" "$resources"
+cp assets/nido.svg assets/onza.svg assets/NOTICE.md "$resources/"
 cat > "$contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -39,8 +37,8 @@ cat > "$contents/Info.plist" <<'PLIST'
 <key>CFBundleIconFile</key><string>Nido.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
-<key>CFBundleVersion</key><string>10</string>
-<key>CFBundleShortVersionString</key><string>0.6.2</string>
+<key>CFBundleVersion</key><string>11</string>
+<key>CFBundleShortVersionString</key><string>0.7.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSPasteboardUsageDescription</key><string>Nido reads your clipboard to keep a local history of items you copy.</string>
@@ -53,19 +51,15 @@ for n in 16 32 128 256 512; do
   sips -s format png -z "$n" "$n" "$resources/nido.svg" --out "$icons/icon_${n}x${n}.png" >/dev/null
   sips -s format png -z "$((n * 2))" "$((n * 2))" "$resources/nido.svg" --out "$icons/icon_${n}x${n}@2x.png" >/dev/null
 done
-iconutil -c icns "$icons" -o "$contents/Resources/Nido.icns"
-cp "$contents/Info.plist" "$helper/Contents/Info.plist"
-plutil -replace CFBundleIdentifier -string local.onza.clips.ui "$helper/Contents/Info.plist"
-plutil -replace CFBundleExecutable -string NidoUI "$helper/Contents/Info.plist"
-plutil -remove CFBundleIconFile "$helper/Contents/Info.plist"
-plutil -remove NSPasteboardUsageDescription "$helper/Contents/Info.plist"
-plutil -lint "$helper/Contents/Info.plist"
-swiftc -swift-version 6 -target "$(uname -m)-apple-macosx14.0" -warnings-as-errors -O \
-  macos/Library.swift macos/Channel.swift macos/InterfaceAssets.swift macos/Window.swift -o "$helper/Contents/MacOS/NidoUI"
-codesign --force --sign - "$helper"
-swiftc -swift-version 6 -target "$(uname -m)-apple-macosx14.0" -warnings-as-errors -O \
-  macos/Library.swift macos/LibraryEdits.swift macos/LibraryStore.swift macos/ImageCapture.swift \
-  macos/Channel.swift macos/Clipboard.swift macos/main.swift -o "$contents/MacOS/Nido"
+iconutil -c icns "$icons" -o "$resources/Nido.icns"
+exe="$contents/MacOS/Nido"
+swiftc "${options[@]}" -O "${sources[@]}" macos/main.swift -o "$exe"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
+linked="$(otool -L "$exe")"
+if [[ "$linked" == *WebKit* || "$linked" == *JavaScriptCore* ]] ||
+   [[ -n "$(find "$app" \( -name '*.js' -o -name '*.mjs' -o -name '*.html' -o -name '*.css' -o -name 'NidoUI.app' \) -print -quit)" ]]; then
+  echo 'Unexpected web dependency in native build' >&2
+  exit 1
+fi
 echo "Built $app"

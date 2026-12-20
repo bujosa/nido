@@ -23,6 +23,8 @@
   <a href="#data-and-privacy">Privacy</a>
 </p>
 
+> Nido 0.7.0 uses native macOS controls. The screenshots below show the previous 0.6.2 interface.
+
 ![Nido Library showing the Fieldnotes project, an Onza snippet and two related items](docs/images/library.png)
 
 Press **⌘L** to switch between the Library and the compact menu. Your search, selected project and draft stay with you.
@@ -33,7 +35,7 @@ Press **⌘L** to switch between the Library and the compact menu. Your search, 
   <img src="docs/images/editor.png" width="32%" alt="Snippet editor with a title, project, format and highlighted Onza code">
 </p>
 
-> Nido 0.6.2 requires macOS 14 or later. To [build from source](#build), install the Onza compiler separately.
+Nido requires macOS 14 or later. To [build from source](#build), use an Onza compiler that supports `--target appkit`.
 
 ## Get started
 
@@ -46,13 +48,13 @@ Automatic capture starts with the next copy after launch or resume. To import wh
 
 ## Link previews
 
-Copy a single HTTP or HTTPS URL. The menu shows a recognizable site icon and a short label. GitHub pull requests and issues display the repository and number. Try searching for `PR #42`, `issue` or part of the original address.
+Copy a single HTTP or HTTPS URL. The menu shows a native symbol and a short label. GitHub pull requests and issues display the repository and number. Try searching for `PR #42`, `issue` or part of the original address.
 
 Click the eye or press Space on a focused menu row to preview a link. In Library, select the row. **Show URL** reveals the complete address, including query parameters and fragments. **Open in browser** opens the destination. **Copy** always preserves the original text.
 
 ![Nido showing a GitHub pull request and other links in Library](docs/images/links.png)
 
-Nido builds cards locally from the address. GitHub, Figma, YouTube and Google Docs, Sheets and Slides have dedicated styles. Other sites use their domain and a readable path when available. Nido never fetches page titles, statuses, thumbnails or favicons. Saved links keep your custom title and project. Multi-line text, URLs with embedded credentials and links longer than 16 KiB stay as text.
+Nido builds cards locally from the address. GitHub, Figma, YouTube and Google Docs, Sheets and Slides have dedicated labels. Other sites use their domain and a readable path when available. Nido never fetches page titles, statuses, thumbnails or favicons. Saved links keep your custom title and project. Multi-line text, URLs with embedded credentials and links longer than 16 KiB stay as text.
 
 ## Write a note or snippet
 
@@ -68,10 +70,10 @@ Choose **Library** or press ⌘L for a resizable window. Use the green macOS win
 
 ## Projects
 
-1. Open **Saved** with ⌘2 and choose **+ New project**. The same action is available under **Projects** in the Library sidebar. Enter a name of up to 60 characters and press Return. The new project opens immediately and stays available even when empty.
+1. Open **Saved** with ⌘2 and choose **+ New project**. Library shows the same project picker below the tabs. Enter a name of up to 60 characters and press Return. The new project opens immediately and stays available even when empty.
 2. Choose **+ New** in the project to start an item with that project selected. Pick a code format for a snippet. When a project is empty and you have recent clips, **Add from History** lets you name and save one directly.
 3. To file an existing item or clip, choose **Edit** or **Save**, then **Choose** beside Project. Search for a project, create one, or select **No project**. You can also type a name in the Project field. Press ⌘Return to save. Each item can belong to one project.
-4. To rename or remove a project, use the project picker under **Saved** or **Projects → Manage** in the Library. Click the pencil next to the name. Removing a project keeps its items under **Saved** and preserves links.
+4. To rename or remove a project, open the project picker under **Saved** or in Library. Click the pencil next to the name. Removing a project keeps its items under **Saved** and preserves links.
 
 ## Related items
 
@@ -105,17 +107,15 @@ Nido removes its local PNG when the last reference in History or Saved goes away
 
 ## Quick Menu
 
-Right-click the menu bar icon to access up to ten recent clips. **Recently saved** shows up to ten saved items. Select one to copy it, then paste with ⌘V. The native AppKit menu runs without starting WebKit.
+Right-click the menu bar icon to access up to ten recent clips. **Recently saved** shows up to ten saved items. Select one to copy it, then paste with ⌘V. This AppKit menu reads short labels without loading the full panel.
 
 Turn on **Use Quick Menu by default** in Settings or the Quick Menu to swap the click actions. A normal click then opens the Quick Menu and a right-click opens the full panel. **Search Nido…** opens the panel from the Quick Menu.
 
 ## Memory and storage
 
-The menu bar process watches the clipboard and owns all library writes. Opening the panel launches NidoUI, which hosts the Onza interface in WebKit. Both layouts share one page. The processes communicate over two private pipes. The interface reads the local index after each confirmed atomic write. Copying a clip or opening a link skips this read. Image previews load one at a time off the main thread.
+Nido runs one process for the menu bar, clipboard monitor and native interface. The main panel loads the first time you open it. The compact menu and Library share a SwiftUI view so switching layouts or hiding the panel preserves your search and draft. Quitting Nido discards unsaved drafts.
 
-Closing the last window releases the interface after about 1.5 seconds. An open editor stays in memory to preserve the draft. Save or cancel it before closing to release the interface. Minimizing keeps the window loaded. Quitting Nido stops capture and discards unsaved drafts.
-
-To measure memory, use `footprint --noCategories` for Nido, NidoUI and the WebKit processes in the same resource coalition. Check membership with `launchctl print pid/<pid>`. Measure startup, an open window and the state after closing separately. Text, images and macOS graphics caches affect the result.
+The app decodes previews one at a time off the main thread. Text, image sizes and macOS graphics caches affect memory usage. Measure startup, browsing with images and the hidden panel separately. The executable's size on disk is independent of its memory footprint.
 
 ## Data and privacy
 
@@ -129,56 +129,45 @@ Supported items include plain text up to 256 KiB, links, PNG and TIFF images up 
 
 ## Source layout
 
-- [app.oz](src/app.oz) owns navigation and the current library snapshot. [Onza views](src/views/) handle browsing, previews, editing, projects, preferences and confirmations.
-- [Styles](src/styles/) follow the interface components. [WebKit events](src/events/) handle keyboard shortcuts, row gestures and editor behavior. [bridge.mjs](src/bridge.mjs) passes requests and replies between Onza and WebKit.
-- [macos/](macos/) contains the Swift menu bar host and window helper. [Clipboard](macos/Clipboard.swift) reads the pasteboard, [ImageCapture](macos/ImageCapture.swift) prepares images, [LibraryEdits](macos/LibraryEdits.swift) updates saved items and [LibraryStore](macos/LibraryStore.swift) writes the index and retires unused images.
-- [assets/](assets/) contains the app icons and [asset notice](assets/NOTICE.md).
-- [tests/](tests/) contains the native tests. The Onza tests live alongside the code in [clips.oz](src/clips.oz) and [links.oz](src/links.oz).
-- [docs/images/](docs/images/) contains the screenshots shown above.
+Nido combines Onza views and domain functions with a handwritten Swift host. The Onza compiler generates additional Swift for the native controls. The build keeps those generated files under `target/` and ships one executable.
+
+- [app.oz](src/app.oz) owns navigation and the current library snapshot. [Onza views](src/views/) define the menu, Library, editor, previews, projects, settings and confirmations.
+- [clips.oz](src/clips.oz) handles search, selection and snippet classification. [links.oz](src/links.oz) produces local link labels. Both include Onza tests.
+- [native.oz](src/native.oz) declares typed operations. [Platform.swift](src/Platform.swift) implements them in the app process and maps results back to Onza models.
+- [macos/](macos/) contains the menu bar host, native window, clipboard monitor, image conversion, library edits and file storage. The host handles macOS events and supplies images to the generated controls.
+- [assets/](assets/) contains icons and the [asset notice](assets/NOTICE.md). [docs/images/](docs/images/) contains the earlier screenshots.
+- [ClipboardTests.swift](tests/ClipboardTests.swift) verifies capture and persistence. [BindingTests.swift](tests/BindingTests.swift) calls generated functions against an isolated store and private pasteboard.
 
 ## Build
 
-Use macOS 14 or later, Xcode with Swift 6 and the macOS 15.4 SDK or newer, and the Onza CLI. Nido was tested with Onza 1.9.0. Put `onza` on PATH or set `ONZA` to the absolute path of your compiler. From the directory containing `onza.json`, run the following commands.
+Use macOS 14 or later, Xcode with Swift 6 and the macOS 15.4 SDK or newer. You need access to the Onza compiler with the AppKit target. The original Onza 1.9.0 release predates this target. Build the compiler with `cargo build --release --bin onza` in its checkout, then run the following commands in the Nido repository.
 
 ```sh
+export ONZA=/absolute/path/to/onza/target/release/onza
+"$ONZA" check
+bash build.sh test
 bash build.sh
-open "target/clips/Nido.app"
 ```
 
-The build script compiles [app.oz](src/app.oz) with Onza’s web target, then uses `swiftc` to build the menu bar app and its UI helper. The JavaScript bridge uses the `client.clips` permission. WebKit loads the interface and images locally. No server is required.
+The script generates native views in `target/clips/appkit`, compiles them with the custom macOS host and signs `target/clips/native/Nido.app` locally. It verifies the signature and rejects web assets or direct dependencies on WebKit and JavaScriptCore. The app runs without Node.js, Onza or a separate UI helper.
+
+Save any drafts and quit an older Nido before opening this build. Both versions use the same library and bundle identifier.
+
+```sh
+open target/clips/native/Nido.app
+```
 
 ## Validate
 
-Run the following checks from the repository root. The first group uses Onza, Node.js and ShellCheck.
+With `ONZA` set as above, run these checks from the repository root. ShellCheck and swift-format are development tools.
 
 ```sh
-onza check src/app.oz
-onza test src/app.oz
-for file in src/*.oz src/views/*.oz; do onza fmt --check "$file" || exit 1; done
-for file in src/bridge.mjs src/events/*.mjs; do node --check "$file" || exit 1; done
+"$ONZA" verify --out target/verify
+for file in src/*.oz src/views/*.oz; do "$ONZA" fmt --check "$file" || exit 1; done
 shellcheck build.sh
-```
-
-You can run the native Swift checks with Xcode alone. These tests use a temporary directory and a private pasteboard.
-
-```sh
-xcrun swift-format lint --strict macos/*.swift tests/*.swift
-mkdir -p target/clips
-swiftc -swift-version 6 -warnings-as-errors macos/Library.swift macos/LibraryEdits.swift \
-  macos/LibraryStore.swift macos/ImageCapture.swift macos/Clipboard.swift \
-  tests/ClipboardTests.swift -o target/clips/clipboard-tests
-target/clips/clipboard-tests
-swiftc -swift-version 6 -warnings-as-errors macos/Channel.swift \
-  tests/ChannelTests.swift -o target/clips/channel-tests
-target/clips/channel-tests
-```
-
-To exercise the bundled interface, build Nido and run the offscreen WebKit test in a macOS desktop session. It uses a private pasteboard and a temporary library.
-
-```sh
+xcrun swift-format lint --strict macos/*.swift src/Platform.swift tests/*.swift
+bash build.sh test
 bash build.sh
-swiftc -swift-version 6 -warnings-as-errors macos/Library.swift macos/LibraryEdits.swift \
-  macos/LibraryStore.swift macos/ImageCapture.swift macos/Clipboard.swift \
-  macos/InterfaceAssets.swift tests/HistoryUITests.swift -o target/clips/history-ui-tests
-target/clips/history-ui-tests
 ```
+
+`verify` runs the pure Onza tests and emits sources. `bash build.sh test` also compiles the generated views with the native adapter and runs the clipboard and binding tests. Those tests use temporary directories and private pasteboards. They leave the active clipboard and library alone.

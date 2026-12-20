@@ -3,9 +3,7 @@ import AppKit
 @MainActor
 final class ClipsApp: NSObject, NSApplicationDelegate {
   private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-  private var generation = 0
-  private var interface: Process?
-  private var channel: Channel?
+  private var session: NativeSession!
   private var clipboard: Clipboard!
   private var blocked = false
   private var confirmation: Timer?
@@ -37,6 +35,9 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
       NSApp.terminate(nil)
       return
     }
+    session = NativeSession(clipboard: clipboard)
+    session.statusChanged = { [weak self] in self?.updateStatus() }
+    OzBindings.session = session
     status.button?.target = self
     status.button?.action = #selector(clicked)
     status.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
@@ -100,7 +101,7 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
   }
 
   private func notify() {
-    channel?.send(Message(action: "changed"))
+    session.notify()
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
@@ -110,8 +111,8 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
   }
 
   private var quickPrimary: Bool {
-    get { UserDefaults.standard.bool(forKey: "quickMenuPrimary") }
-    set { UserDefaults.standard.set(newValue, forKey: "quickMenuPrimary") }
+    get { session.quick }
+    set { session.quick = newValue }
   }
 
   @objc private func clicked() {
@@ -121,7 +122,7 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
     if secondary != quickPrimary { showQuickMenu() } else { show() }
   }
 
-  // The native menu reads only brief labels. It never starts the rendering process
+  // The native menu reads only brief labels. It never constructs the panel
   // or decodes images, and selection passes the ID captured when the menu opened.
   private func showQuickMenu() {
     guard let button = status.button else { return }
@@ -194,115 +195,10 @@ final class ClipsApp: NSObject, NSApplicationDelegate {
 
   @objc private func show() {
     guard let button = status.button, let window = button.window else { return }
-    let active = NSWorkspace.shared.frontmostApplication
-    if interface?.isRunning != true {
-      do { try startInterface() } catch {
-        let alert = NSAlert()
-        alert.messageText = "Nido couldn’t open the window."
-        alert.informativeText = "Check the installation. Your capture setting hasn’t changed."
-        alert.runModal()
-        return
-      }
-    }
     let frame = window.convertToScreen(button.convert(button.bounds, to: nil))
-    if let pid = interface?.processIdentifier, let ui = NSRunningApplication(processIdentifier: pid)
-    {
-      NSApp.yieldActivation(to: ui)
-    }
-    generation += 1
-    channel?.send(
-      Message(
-        action: "open", request: generation, folder: clipboard.folder.path, x: frame.midX,
-        y: frame.minY, owner: active?.processIdentifier))
-    // Start the panel before processing any large image still on the pasteboard.
+    session.toggle(at: NSPoint(x: frame.midX, y: frame.minY))
     poll()
     if blocked != clipboard.blocked { updateStatus() }
-  }
-
-  private func startInterface() throws {
-    let child = Process()
-    child.executableURL = Bundle.main.bundleURL.appendingPathComponent(
-      "Contents/Helpers/NidoUI.app/Contents/MacOS/NidoUI")
-    let requests = Pipe()
-    let responses = Pipe()
-    child.standardInput = responses
-    child.standardOutput = requests
-    try child.run()
-    let pipe = Channel(input: requests.fileHandleForReading, output: responses.fileHandleForWriting)
-    pipe.disconnected = { [weak self, weak child] in
-      guard let self, self.interface === child else { return }
-      self.interface = nil
-      self.channel = nil
-    }
-    pipe.receive = { [weak self, weak pipe] message in
-      guard let self, self.channel === pipe else { return }
-      self.receive(message)
-    }
-    interface = child
-    channel = pipe
-  }
-
-  private func receive(_ message: Message) {
-    let id = message.id ?? ""
-    guard let channel else { return }
-    do {
-      switch message.action {
-      case "idle":
-        if message.request == generation { channel.close() }
-        return
-      case "quit":
-        NSApp.terminate(nil)
-        return
-      case "read": break
-      case "quick-on", "quick-off":
-        quickPrimary = message.action == "quick-on"
-        updateStatus()
-      case "import":
-        // A suspended import must never reply to a new helper reusing the same request ID.
-        Task {
-          guard self.channel === channel else { return }
-          do {
-            try await clipboard.importCurrent()
-            updateStatus(recorded: true)
-            reply(to: message, on: channel)
-          } catch { reply(to: message, on: channel, error: error) }
-        }
-        return
-      case "copy": try clipboard.copy(id)
-      case "open-link":
-        guard let link = clipboard.library.find(id)?.webLink else {
-          throw ClipError("This link is no longer available.")
-        }
-        guard NSWorkspace.shared.open(link.url) else {
-          throw ClipError("Couldn’t open this link in your browser.")
-        }
-      default:
-        try clipboard.update(
-          message.action, id: id, name: message.name ?? "",
-          body: message.body ?? "", language: message.language ?? "",
-          limit: message.limit ?? 0, project: message.project ?? "", otherID: message.otherID ?? "")
-        updateStatus()
-      }
-      reply(to: message, on: channel)
-    } catch { reply(to: message, on: channel, error: error) }
-  }
-
-  private func reply(to message: Message, on channel: Channel, error: Error? = nil) {
-    var result = Message(action: "reply", request: message.request)
-    if let error {
-      result.failure =
-        (error as? ClipError)?.message
-        ?? "Nido couldn’t save the change. Check the available storage on this Mac."
-    } else {
-      result.quick = quickPrimary
-      result.notice = clipboard.notice
-      result.blocked = clipboard.blocked
-    }
-    channel.send(result)
-  }
-
-  func applicationWillTerminate(_ notification: Notification) {
-    channel?.close()
   }
 }
 

@@ -138,6 +138,21 @@ fn listing(data: Library, tab: String, query: String, project: String, selection
   Listing(items: items, preview: selected(items, selection))
 }
 
+fn adjacent(items: List<Clip>, id: String, forward: Bool) -> String {
+  if items.is_empty() { return "" }
+  for index in 0..items.len() {
+    if items[index].id == id {
+      if forward {
+        if index + 1 < items.len() { return items[index + 1].id }
+        return id
+      }
+      if index == 0 { return "" }
+      return items[index - 1].id
+    }
+  }
+  if forward { items[0].id } else { "" }
+}
+
 fn selected(items: List<Clip>, id: String) -> Clip {
   for item in items {
     if item.id == id { return item }
@@ -181,13 +196,6 @@ fn can_save(name: String, body: String) -> Bool {
   name.trim() != "" && name.trim().len() <= 100 && body.trim() != ""
 }
 
-fn line_numbers(body: String) -> String {
-  let count = body.split("\n").len()
-  let mut numbers: List<String> = []
-  for i in 1..=count { numbers.push(i.to_string()) }
-  numbers.join("\n")
-}
-
 test "Detect snippets and respect the chosen format" {
   assert detect_language("fn hello() -> String") == "Onza"
   assert detect_language("git status") == "Shell"
@@ -204,6 +212,12 @@ test "Search title, contents and language without duplicating saved code" {
   let other = Clip(id: "3", name: "", body: "Hello", language: "", stamp: "", project: "", links: [], address: "")
   let data = Library(recent: [other, first], saved: [saved], projects: [], limit: 10, paused: false, blocked: false, notice: "", wide: false, quick: false)
   assert latest_id(data) == other.id
+  assert adjacent(data.recent, "", true) == other.id
+  assert adjacent(data.recent, other.id, true) == first.id
+  assert adjacent(data.recent, first.id, true) == first.id
+  assert adjacent(data.recent, first.id, false) == other.id
+  assert adjacent(data.recent, other.id, false) == ""
+  assert adjacent([], "", true) == ""
   assert results(data, "History", "", "")[0].id == "3"
   assert results(data, "History", "  STATUS ", "")[0].id == "1"
   assert results(data, "Saved", "repo", "")[0].id == "2"
@@ -218,7 +232,7 @@ test "Show the correct count for notes and snippets" {
   assert editor_stats("a\nb", "Plain text") == "3 characters"
   assert editor_stats("print(1)", "Onza") == "1 line"
   assert editor_stats("one\ntwo\n", "Shell") == "3 lines"
-  assert line_numbers("one\ntwo\n") == "1\n2\n3"
+  assert editor_stats("one\ntwo\n", "Onza") == "3 lines"
 }
 
 test "Require a title and content" {

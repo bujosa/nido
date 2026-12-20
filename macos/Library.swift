@@ -86,14 +86,8 @@ struct Clip: Codable {
     return line.count > 50 ? String(line.prefix(49)) + "…" : line
   }
 
-  var row: [String: Any] {
-    [
-      "id": id.uuidString, "name": name, "body": body,
-      "language": Self.formats[language] ?? language, "stamp": displayStamp,
-      "project": project ?? "", "links": (links ?? []).map(\.uuidString),
-      "address": webLink?.address ?? "",
-    ]
-  }
+  var displayLanguage: String { Self.formats[language] ?? language }
+
 }
 
 struct Library: Codable {
@@ -160,14 +154,6 @@ struct ClipError: LocalizedError {
 }
 
 extension Library {
-  func snapshot(blocked: Bool, notice: String, wide: Bool, quick: Bool) -> [String: Any] {
-    return [
-      "recent": self.recent.map(\.row), "saved": self.saved.map(\.row),
-      "limit": self.limit, "paused": self.paused, "blocked": blocked, "notice": notice,
-      "wide": wide, "quick": quick, "projects": projectNames,
-    ]
-  }
-
   func pictureURL(_ id: String, folder: URL) throws -> URL {
     guard let asset = self.find(id)?.image else {
       throw ClipError("This image is no longer available.")

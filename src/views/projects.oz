@@ -59,9 +59,8 @@ view Projects(
     if busy || (!removing && !valid_project) { return }
     busy = true
     failure = ""
-    let action = if removing { "remove-project" } else if original_project == "" { "create-project" } else { "rename-project" }
     let name = project_name.trim()
-    let result = transact(action, "", name, "", "", 0, original_project, "")
+    let result = editProject(original_project, if removing { "" } else { name })
     busy = false
     match result {
       ok(value) => {
@@ -78,25 +77,25 @@ view Projects(
       error: if failure == "" { error } else { failure }, back: cancel, resize: resize
     ) {
       if screen == "remove-project" {
-        Column(class: "content empty confirm", gap: 12, align: "center") {
-          Text("", class: "art trash")
+        Column(class: "fill stretch", gap: 12, align: "center") {
+          Text("", class: "tile symbol:trash danger")
           Subheading("Remove this project?")
           Text("“{original_project}” will be removed. Its items and links will stay in Saved.")
-          Row(compact: "keep") {
+          Row {
             Button("Cancel", class: "link", control_id: "cancel-delete", on_click: cancel)
             Button("Remove project", class: "danger", disabled: busy, on_click: submit_project)
           }
         }
       } else if screen == "project-form" {
-        Column(class: "content editor project-form", key: screen) {
-          Column(class: "project-sheet", gap: 20) {
-            Text("", class: "art files")
-            Column(class: "field", gap: 8) {
-              Row(class: "field-header", compact: "keep") {
-                Text("Project name", class: "label")
+        Column(class: "scroll stretch fill", key: screen) {
+          Column(gap: 20) {
+            Text("", class: "tile symbol:folder")
+            Column(gap: 8) {
+              Row {
+                Text("Project name")
                 Text(
                   "{project_name.trim().len()} / 60",
-                  class: if project_name.trim().len() > 60 { "limit exceeded" } else { "limit" }
+                  class: if project_name.trim().len() > 60 { "error" } else { "muted" }
                 )
               }
               Input(
@@ -104,7 +103,7 @@ view Projects(
                 control_id: "project-name", disabled: busy, on_submit: submit_project
               )
               if duplicate_project {
-                Text("A project with this name already exists.", class: "project-warning")
+                Text("A project with this name already exists.", class: "error")
               } else if original_project != "" {
                 Text("Renaming this project updates all items in it.", class: "helper")
               } else if assigning {
@@ -113,7 +112,7 @@ view Projects(
                 Text("Keep clips, notes and code snippets together. You can add items later.", class: "helper")
               }
             }
-            Row(class: "project-actions", compact: "keep") {
+            Row {
               Button("Cancel", class: "secondary", disabled: busy, on_click: cancel)
               Button(
                 if original_project == "" { "Create project" } else { "Save changes" }, class: "primary",
@@ -126,34 +125,34 @@ view Projects(
           }
         }
       } else {
-        Row(class: "find", compact: "keep") {
+        Row {
           Input(value: bind query, control_id: "project-search", label: "Search projects", placeholder: "Search projects…")
         }
         Column(
-          class: if assigning { "content choices project-choices pending-draft" } else { "content choices project-choices" },
+          class: "scroll stretch fill",
           gap: 5
         ) {
           if query == "" {
             Button(
-              if assigning { "No project" } else { "All projects" }, class: "project all",
+              if assigning { "No project" } else { "All projects" }, class: "stretch",
               active: selected_name == "", on_click: () => select_project("")
             )
           }
           if groups.is_empty() {
-            Text("Create a project to organize your saved items.", class: "hint")
+            Text("Create a project to organize your saved items.")
           } else if matches.is_empty() {
-            Text("No matching projects.", class: "hint")
+            Text("No matching projects.")
           }
           for p in matches {
-            Row(class: "project-choice", key: p, compact: "keep") {
-              Button(p, class: "project files", active: p == selected_name, on_click: () => select_project(p))
+            Row(key: p) {
+              Button(p, class: "stretch", active: p == selected_name, on_click: () => select_project(p))
               if !assigning {
-                Button("Edit", class: "icon pencil", accessibility_label: "Edit project {p}", on_click: () => start_project(p))
+                Button("Edit", class: "symbol:pencil", accessibility_label: "Edit project {p}", on_click: () => start_project(p))
               }
             }
           }
         }
-        Row(class: "bottom", compact: "keep", justify: "between") {
+        Row {
           Button("Cancel", class: "secondary", on_click: cancel)
           Button("+ New project", class: "primary", on_click: () => start_project(""))
         }
@@ -168,17 +167,17 @@ view HistoryPicker(data: Library, error: String, group: String, back: Action, re
 
   render {
     Sheet(page: "from-history", heading: "Add from History", data: data, error: error, back: back, resize: resize) {
-      Row(class: "find", compact: "keep") {
+      Row {
         Input(value: bind query, control_id: "project-search", label: "Search history", placeholder: "Search history…")
       }
-      Column(class: "content choices project-choices", gap: 5) {
-        Row(class: "context", compact: "keep", gap: 8) {
-          Text("", class: "glyph files")
-          Text("Save to {group}", class: "label")
+      Column(class: "scroll stretch fill", gap: 5) {
+        Row(gap: 8) {
+          Text("", class: "symbol:folder")
+          Text("Save to {group}")
         }
-        if matches.is_empty() { Text("No matching clips.", class: "hint") }
+        if matches.is_empty() { Text("No matching clips.") }
         for clip in matches {
-          Button(headline(clip), class: "project clipboard", key: clip.id, on_click: () => add(clip))
+          Button(headline(clip), class: "stretch", key: clip.id, on_click: () => add(clip))
         }
       }
     }
