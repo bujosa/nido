@@ -2,21 +2,10 @@ import "./views/library"
 import "./views/editor"
 import "./views/settings"
 import "./views/confirm"
-import "./styles/base.css"
-import "./styles/history.css"
-import "./styles/code.css"
-import "./styles/icons.css"
-import "./styles/library.css"
-import "./styles/forms.css"
-import "./styles/editor.css"
-import "./styles/projects.css"
-import "./styles/settings.css"
-import "./styles/motion.css"
-import "./styles/links.css"
 
 // Keep navigation, selection and the latest library snapshot together.
 // Forms own their transient fields, including unsaved text.
-view Nido() uses [ui, client.clips] {
+view Nido() uses [ui, desktop.menubar, client.clips] {
   state data: Library = Library(recent: [], saved: [], projects: [], limit: 100, paused: true, blocked: false, notice: "", wide: false, quick: false)
   state screen: String = "list"
   state tab: String = "History"
@@ -37,13 +26,33 @@ view Nido() uses [ui, client.clips] {
     refresh(false)
     ui.focus("search")
     while true {
-      let opened = next_change()
-      refresh(opened)
+      let event = nextEvent()
+      if event == "open" || event == "changed" {
+        refresh(event == "open")
+      } else if screen == "list" && !busy {
+        navigate(event)
+      }
+    }
+  }
+
+  fn navigate(event: String) uses [ui, client.clips] {
+    let rows = results(data, tab, query, group)
+    let item = selected(rows, selection)
+    if item.id == "" { return }
+    if event == "copy" {
+      copy_item(item.id)
+    } else if event == "preview" {
+      detail(item)
+    } else if event == "delete" {
+      inspect(item, "remove")
+    } else if event == "down" || event == "up" {
+      selection = adjacent(rows, selection, event == "down")
+      ui.focus(if selection == "" { "search" } else { "row-{selection}" })
     }
   }
 
   fn refresh(opened: Bool) uses [client.clips, ui] {
-    match transact("read", "", "", "", "", 0, "", "") {
+    match readLibrary() {
       ok(value) => {
         let changed = latest_id(value) != "" && latest_id(value) != latest_id(data)
         data = value
@@ -144,7 +153,7 @@ view Nido() uses [ui, client.clips] {
     if busy { return }
     busy = true
     error = ""
-    let result = perform("copy", id)
+    let result = copyClip(id)
     busy = false
     match result {
       ok(active) => {
@@ -161,7 +170,27 @@ view Nido() uses [ui, client.clips] {
     busy = true
     error = ""
     let linking = action == "link" || action == "unlink"
-    let result = transact(action, if linking { current.id } else { id }, "", "", "", target_limit, "", if linking { id } else { "" })
+    let result = if linking {
+      setLink(current.id, id, action == "link")
+    } else if action == "limit" {
+      setLimitValue(target_limit)
+    } else if action == "clear" {
+      clearHistory()
+    } else if action == "remove" {
+      removeClip(id)
+    } else if action == "import" {
+      importClip()
+    } else if action == "quit" {
+      quitApp()
+    } else if action == "pause" || action == "resume" {
+      setPaused(action == "pause")
+    } else if action == "expand" || action == "compact" {
+      setWide(action == "expand")
+    } else if action == "quick-on" || action == "quick-off" {
+      setQuick(action == "quick-on")
+    } else {
+      readLibrary()
+    }
     busy = false
     if action == "quit" { return }
     match result {
@@ -208,65 +237,67 @@ view Nido() uses [ui, client.clips] {
     if screen == "list" {
       Page(
         title: "Nido", lang: "en", width: "full",
-        class: if data.wide { "panel wide" } else { "panel page-list" }, key: screen
+        key: screen
       ) {
-        Row(class: "bar", compact: "keep") {
-          Image(src: "./nido.svg", alt: "", class: "logo")
+        Row {
+          Image(src: "./nido.svg", alt: "", class: "tile")
           Heading("Nido")
           ResizeButton(wide: data.wide, resize: resize)
-          Button("Settings", class: "icon settings", accessibility_label: "Settings", on_click: () => go("settings"))
+          Button("Settings", class: "symbol:slider.horizontal.3", accessibility_label: "Settings", on_click: () => go("settings"))
           Button("+ New", class: "primary", control_id: "new", on_click: create)
         }
         if error != "" || data.notice != "" || data.blocked { Notice(data: data, error: error) }
-        Row(class: "find", compact: "keep") {
+        Row {
           Input(
             value: bind query, control_id: "search", label: "Search by title, project, content or language",
             placeholder: if tab == "All" { "Search your library…" } else { "Search {scope_title}…" }
           )
           if query == "" {
-            Text("⌘ F", class: "key")
+            Text("⌘ F")
           } else {
-            Button("×", class: "reset", accessibility_label: "Clear search", on_click: clear_search)
+            Button("×", accessibility_label: "Clear search", on_click: clear_search)
           }
         }
         Navigation(
-          data: data, tab: tab, group: group, switch_tab: switch_tab, open_group: open_group,
+          data: data, tab: tab, group: group, switch_tab: switch_tab,
           projects: () => go("projects"), create_project: () => go("new-project")
         )
         if unseen && (tab != "History" || query != "") && !data.recent.is_empty() {
-          Button("New clip · Show history", class: "unseen", on_click: () => switch_tab("History"))
+          Button("New clip · Show history", on_click: () => switch_tab("History"))
         }
         // Evaluate the search once per render, including the selection and inspector.
         for page_data in [listing(data, tab, query, group, selection)] {
-          Column(class: "list", gap: 2, key: if tab == "History" && query == "" { tab + latest_id(data) } else { tab + group }) {
-            if data.wide {
-              Row(class: "list-title", compact: "keep") {
-                Subheading(scope_title)
-                Text("{page_data.items.len()}", class: "badge")
+          Row(class: "fill stretch", gap: 14) {
+            Column(class: "scroll stretch fill", gap: 2, key: if tab == "History" && query == "" { tab + latest_id(data) } else { tab + group }) {
+              if data.wide {
+                Row {
+                  Subheading(scope_title)
+                  Text("{page_data.items.len()}")
+                }
+              }
+              if page_data.items.is_empty() {
+                EmptyResults(
+                  data: data, tab: tab, query: query, group: group, busy: busy, clear_search: clear_search,
+                  search_all: search_all, create: create, from_history: () => go("from-history"),
+                  toggle: toggle, add_current: () => run("import", "")
+                )
+              }
+              for item in page_data.items {
+                ClipRow(
+                  key: item.id, item: item, label: row_label(item, data.wide), wide: data.wide,
+                  chosen: (data.wide || selection != "") && page_data.preview.id == item.id,
+                  busy: busy, choose: () => choose(item), preview: () => detail(item),
+                  edit: () => inspect(item, "edit"), remove: () => inspect(item, "remove")
+                )
               }
             }
-            if page_data.items.is_empty() {
-              EmptyResults(
-                data: data, tab: tab, query: query, group: group, busy: busy, clear_search: clear_search,
-                search_all: search_all, create: create, from_history: () => go("from-history"),
-                toggle: toggle, add_current: () => run("import", "")
+            if data.wide {
+              Inspector(
+                data: data, item: page_data.preview, copied: copied, open_group: open_group, open_peer: detail,
+                link: () => inspect(page_data.preview, "links"), remove: () => inspect(page_data.preview, "remove"),
+                edit: () => inspect(page_data.preview, "edit"), copy: () => copy_item(page_data.preview.id)
               )
             }
-            for item in page_data.items {
-              ClipRow(
-                key: item.id, item: item, label: row_label(item, data.wide), wide: data.wide,
-                chosen: data.wide && page_data.preview.id == item.id,
-                busy: busy, choose: () => choose(item), preview: () => detail(item),
-                edit: () => inspect(item, "edit"), remove: () => inspect(item, "remove")
-              )
-            }
-          }
-          if data.wide {
-            Inspector(
-              data: data, item: page_data.preview, copied: copied, open_group: open_group, open_peer: detail,
-              link: () => inspect(page_data.preview, "links"), remove: () => inspect(page_data.preview, "remove"),
-              edit: () => inspect(page_data.preview, "edit"), copy: () => copy_item(page_data.preview.id)
-            )
           }
           CaptureBar(data: data, tab: tab, query: query, count: page_data.items.len(), toggle: toggle, clear: () => go("clear"))
         }
