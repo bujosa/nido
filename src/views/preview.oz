@@ -1,47 +1,55 @@
 import "./shared"
 
-view LinkCard(item: Clip) uses [ui, client.clips] {
+view LinkCard(item: Clip, open_web: Action<Clip>) uses [ui] {
   state revealed: Bool = false
-  state error: String = ""
-
-  fn open_link() uses [client.clips] {
-    match openUrl(item.id) {
-      ok(_) => { error = "" }
-      err(reason) => { error = reason }
-    }
-  }
 
   render {
     for info in [describe_link(item.address)] {
-      Column(gap: 0) {
-        Column(class: "card stretch", gap: 12) {
-          Row(gap: 9) {
-            Text("", class: "tile " + clip_symbol("site {info.style}"))
-            Text(if info.title == info.host { item.body.trim().split("://")[0].to_upper() } else { info.host })
+      Column(class: "section-card", gap: 14) {
+        Row(gap: 10) {
+          Text("", class: "tile " + clip_symbol("site {info.style}"))
+          Column(class: "stretch", gap: 3) {
+            Text(info.title, class: "headline")
+            Text(if info.title == info.host { item.body.trim().split("://")[0].to_upper() } else { info.host }, class: "caption")
           }
-          Text(info.title, class: "headline")
-          Text(if info.tag == "" { info.kind } else { "{info.kind} {info.tag}" }, class: "accent")
         }
+        Text(if info.tag == "" { info.kind } else { "{info.kind} {info.tag}" }, class: "accent")
         Row(gap: 6) {
+          Button(
+            "Open in browser  ↗", class: "link secondary",
+            accessibility_label: "Open {info.host} in browser (⌘O)", on_click: () => open_web(item)
+          )
           Button(
             if revealed { "Hide URL" } else { "Show URL" }, active: revealed,
             on_click: () => { revealed = !revealed }
           )
-          Button("Open in browser", on_click: open_link)
         }
         if revealed { Text(item.body) }
-        if error != "" { Text(error, class: "error") }
       }
     }
   }
 }
 
-view ClipContent(item: Clip) uses [ui, client.clips] {
+view RelatedRow(item: Clip, open_peer: Action<Clip>, open_web: Action<Clip>) uses [ui] {
+  render {
+    Row(class: "project-card", gap: 4) {
+      Text("", class: clip_symbol(row_label(item, true).icon))
+      Button(item.name, class: "summary stretch", on_click: () => open_peer(item))
+      if item.address != "" {
+        OpenLinkButton(item: item, open_web: open_web)
+      } else {
+        Text("", class: "symbol:chevron.right")
+      }
+    }
+  }
+}
+
+view ClipContent(item: Clip, open_web: Action<Clip>) uses [ui] {
   render {
     if item.language == "Image" {
       Image(src: "./image/{item.id}", alt: "Copied image")
     } else if item.address != "" {
-      LinkCard(item: item, key: item.id)
+      LinkCard(item: item, key: item.id, open_web: open_web)
     } else if category(item) == "code" && item.body.len() < 32000 {
       CodeBlock(code: item.body, lang: format_of(item), copyable: false)
     } else {
@@ -52,7 +60,7 @@ view ClipContent(item: Clip) uses [ui, client.clips] {
 
 view Detail(
   data: Library, error: String, current: Clip, copied: String, back: Action, resize: Action,
-  open_group: Action<String>, open_peer: Action<Clip>, edit: Action, link: Action, remove: Action, copy: Action
+  open_group: Action<String>, open_peer: Action<Clip>, open_web: Action<Clip>, edit: Action, link: Action, remove: Action, copy: Action
 ) uses [ui, client.clips] {
   render {
     Sheet(
@@ -70,36 +78,37 @@ view Detail(
         if current.project != "" {
           Button(current.project, class: "stretch", on_click: () => open_group(current.project))
         }
-        ClipContent(item: current)
+        ClipContent(item: current, open_web: open_web)
         if current.name != "" {
           Row {
             Text("Related items")
             Button("Link", class: "link", on_click: link)
           }
           for peer in connected(data, current) {
-            Button(peer.name, class: "link", on_click: () => open_peer(peer))
+            RelatedRow(key: peer.id, item: peer, open_peer: open_peer, open_web: open_web)
           }
         }
       }
-      Row {
+      Row(class: "sheet-actions") {
         Button("Delete", class: "danger", on_click: remove)
+        Text(" ", class: "stretch")
         Button(
           if copied == current.id { "Copied ✓" } else { "Copy" },
-          class: "primary", on_click: copy
+          class: "commit", on_click: copy
         )
       }
     }
   }
 }
 
-view RelatedItems(data: Library, error: String, current: Clip, busy: Bool, back: Action, resize: Action, toggle: Action<String>) uses [ui] {
+view RelatedItems(data: Library, error: String, current: Clip, busy: Bool, back: Action, resize: Action, open_web: Action<Clip>, toggle: Action<String>) uses [ui] {
   state query: String = ""
   derived peers = results(data, "Saved", query, "").filter((c) => c.id != current.id)
 
   render {
     Sheet(page: "links", heading: "Link items", data: data, error: error, back: back, resize: resize) {
       Row {
-        Input(value: bind query, control_id: "link-search", label: "Search saved items", placeholder: "Search saved items…")
+        Input(value: bind query, kind: "search", control_id: "link-search", label: "Search saved items", placeholder: "Search saved items…")
       }
       Column(class: "scroll stretch fill", gap: 6, key: "links") {
         Row(gap: 8) {
@@ -112,7 +121,7 @@ view RelatedItems(data: Library, error: String, current: Clip, busy: Bool, back:
           Text("No matches. Try another title or project.")
         }
         for peer in peers {
-          Row(key: peer.id) {
+          Row(class: "project-card", key: peer.id) {
             for label in [row_label(peer, false)] {
               Text("", class: "tile {clip_symbol(label.icon)}")
               Column(class: "stretch", gap: 2) {
@@ -120,6 +129,7 @@ view RelatedItems(data: Library, error: String, current: Clip, busy: Bool, back:
                 Text(label.subtitle, class: "caption stretch")
               }
             }
+            if peer.address != "" { OpenLinkButton(item: peer, open_web: open_web) }
             Button(
               if current.links.contains(peer.id) { "Unlink" } else { "Link" },
               active: current.links.contains(peer.id), disabled: busy,
@@ -128,9 +138,9 @@ view RelatedItems(data: Library, error: String, current: Clip, busy: Bool, back:
           }
         }
       }
-      Row {
+      Row(class: "sheet-actions") {
         Text(if current.links.len() == 1 { "1 link" } else { "{current.links.len()} links" }, class: "caption stretch")
-        Button("Done", class: "primary", on_click: back)
+        Button("Done", class: "commit", on_click: back)
       }
     }
   }

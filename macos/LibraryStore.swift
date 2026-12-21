@@ -66,3 +66,26 @@ final class LibraryStore {
     try? JSONEncoder().encode(library).write(to: index, options: .atomic)
   }
 }
+
+extension LibraryStore {
+  // Stage images on the same volume, then link them into place without
+  // overwriting existing assets. A failed index commit rolls back only new files.
+  func restore(_ plan: Recovery, stagedAt staging: URL) throws {
+    guard plan.hasChanges else { return }
+    var installed: [URL] = []
+    do {
+      for id in plan.library.images.subtracting(library.images) {
+        let source = BackupArchive.image(id, in: staging)
+        let target = BackupArchive.image(id, in: folder)
+        guard link(source.path, target.path) == 0 else {
+          throw ClipError("Couldn’t install an image. Check available space and try again.")
+        }
+        installed.append(target)
+      }
+      try commit(plan.library)
+    } catch {
+      for url in installed { unlink(url.path) }
+      throw error
+    }
+  }
+}

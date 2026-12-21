@@ -211,9 +211,15 @@ final class Clipboard {
     if !written { throw ClipError("Nido couldn’t copy this item to the clipboard.") }
   }
 
+  func restore(_ plan: Recovery, stagedAt folder: URL) throws {
+    try store.restore(plan, stagedAt: folder)
+    captureNotice = ""
+  }
+
   func update(
     _ action: String, id: String = "", name: String = "", body: String = "",
-    language: String = "", limit: Int = 0, project: String = "", otherID: String = ""
+    language: String = "", limit: Int = 0, project: String = "", otherID: String = "",
+    icon: String = ""
   ) throws {
     var next = library
     switch action {
@@ -226,9 +232,9 @@ final class Clipboard {
     case "clear":
       next.recent = []
     case "create-project":
-      try next.changeProject(from: nil, to: name)
+      try next.changeProject(from: nil, to: name, icon: icon)
     case "rename-project":
-      try next.changeProject(from: project, to: name)
+      try next.changeProject(from: project, to: name, icon: icon)
     case "remove-project":
       try next.changeProject(from: project, to: nil)
     case "remove":

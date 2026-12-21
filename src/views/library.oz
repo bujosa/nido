@@ -1,4 +1,13 @@
 import "./preview"
+import "./sidebar"
+import "./inspector"
+
+fn period_short(period: String) -> String {
+  if period == "Any time" { return "All" }
+  if period == "7 days" { return "7d" }
+  if period == "30 days" { return "30d" }
+  period
+}
 
 view Navigation(
   data: Library, tab: String, group: String, switch_tab: Action<String>,
@@ -6,7 +15,7 @@ view Navigation(
 ) uses [ui] {
   render {
     Column(gap: 0) {
-      Row(gap: 0) {
+      Row(class: "segments", gap: 2) {
         for name in ["History", "Saved", "Code", "All"] {
           Button(
             name,
@@ -15,10 +24,11 @@ view Navigation(
           )
         }
       }
-      if tab == "Saved" || data.wide {
-        Row(gap: 6) {
-          Button(if group == "" { "All projects" } else { group }, on_click: projects)
-          Button("+ New project", on_click: create_project)
+      if tab == "Saved" {
+        Row(class: "inset divider stretch", gap: 4) {
+          Text("", class: project_symbol(project_icon(data.cards, group)))
+          Button(if group == "" { "All projects  ·  {data.projects.len()}" } else { group }, class: "stretch", accessibility_label: "Choose project", on_click: projects)
+          Button("+ New project", class: "link", on_click: create_project)
         }
       }
     }
@@ -30,15 +40,15 @@ view EmptyResults(
   search_all: Action, create: Action, from_history: Action, toggle: Action, add_current: Action
 ) uses [ui] {
   render {
-    Column(class: "card stretch", align: "center", gap: 9) {
+    Column(class: if data.wide { "library-empty" } else { "card stretch" }, align: "center", gap: 10) {
       if query != "" {
         Text("", class: "tile symbol:magnifyingglass")
         Subheading("No matches")
-        Text("Try a different word or another tab.")
+        Text("Try another search or switch collections.")
         Button("Clear search", class: "link", on_click: clear_search)
         if tab != "All" { Button("Search all items", class: "link", on_click: search_all) }
       } else if group != "" {
-        Text("", class: "tile symbol:folder")
+        Text("", class: "tile " + project_symbol(project_icon(data.cards, group)))
         Subheading("This project is empty")
         Text("New items will be saved here automatically.")
         Button("+ New item", class: "primary", on_click: create)
@@ -76,10 +86,10 @@ view EmptyResults(
 
 view ClipRow(
   item: Clip, label: RowLabel, wide: Bool, chosen: Bool, busy: Bool,
-  choose: Action, preview: Action, edit: Action, remove: Action
+  choose: Action, open_web: Action<Clip>, preview: Action, edit: Action, remove: Action
 ) uses [ui] {
   render {
-    Row(key: item.id, class: if chosen { "inset swipe chosen" } else { "inset swipe divider" }, gap: 0) {
+    Row(key: item.id, class: if chosen { "inset swipe chosen" } else if wide { "inset swipe" } else { "inset swipe divider" }, gap: 0) {
       Row(gap: 3) {
         if label.icon == "image" {
           Image(src: "./thumb/{item.id}", alt: "Image", class: "tile")
@@ -91,17 +101,18 @@ view ClipRow(
           accessibility_label: if wide { "Select {label.title} {label.tag}" } else { "Copy {label.title} {label.tag}" },
           on_click: choose
         )
+        if item.address != "" { OpenLinkButton(item: item, open_web: open_web) }
         if !wide {
-          Button("Preview", class: "symbol:eye", accessibility_label: "Preview", on_click: preview)
+          Button("Preview", class: "symbol:eye secondary", accessibility_label: "Preview", on_click: preview)
           Button(
             if item.name == "" { "Save" } else { "Edit" },
-            class: if item.name == "" { "symbol:bookmark" } else { "symbol:pencil" },
+            class: if item.name == "" { "symbol:bookmark secondary" } else { "symbol:pencil secondary" },
             accessibility_label: if item.name == "" { "Save as…" } else { "Edit" }, on_click: edit
           )
         }
       }
       Button(
-        "Delete", class: "symbol:trash danger reveal",
+        "Delete", class: if wide { "symbol:trash reveal" } else { "symbol:trash danger reveal" },
         accessibility_label: if item.name == "" { "Delete clip from History, {item.stamp}" } else { "Delete {item.name} from Saved" },
         disabled: busy, on_click: remove
       )
@@ -109,58 +120,11 @@ view ClipRow(
   }
 }
 
-view Inspector(
-  data: Library, item: Clip, copied: String, open_group: Action<String>, open_peer: Action<Clip>,
-  link: Action, remove: Action, edit: Action, copy: Action
-) uses [ui, client.clips] {
+view CaptureBar(data: Library, tab: String, filtered: Bool, count: Int, toggle: Action, clear: Action) uses [ui] {
   render {
-    Column(class: "card stretch fill", gap: 15) {
-      if item.id == "" {
-        Column(align: "center", gap: 8) {
-          Text("", class: "tile symbol:eye")
-          Subheading("Preview")
-          Text("Select an item to preview it here.")
-        }
-      } else {
-        Row {
-          Text(if item.address != "" { "Link" } else { format_of(item) })
-          Text(item.stamp, class: "caption stretch")
-        }
-        if item.name != "" { Subheading(item.name) }
-        if item.project != "" {
-          Button(item.project, class: "stretch", on_click: () => open_group(item.project))
-        }
-        Column(class: "scroll stretch fill", gap: 12, key: item.id) {
-          ClipContent(item: item)
-          if item.name != "" {
-            Row {
-              Text("Related items")
-              Button("Link", class: "link", on_click: link)
-            }
-            for peer in connected(data, item) {
-              Button(peer.name, class: "link", on_click: () => open_peer(peer))
-            }
-          }
-        }
-        Row {
-          Button("Delete", class: "symbol:trash danger", accessibility_label: "Delete", on_click: remove)
-          Button(if item.name == "" { "Save" } else { "Edit" }, class: "secondary", on_click: edit)
-          Button(
-            if copied == item.id { "Copied ✓" } else { "Copy  ↵" },
-            class: "primary",
-            control_id: "copy-selected", on_click: copy
-          )
-        }
-      }
-    }
-  }
-}
-
-view CaptureBar(data: Library, tab: String, query: String, count: Int, toggle: Action, clear: Action) uses [ui] {
-  render {
-    Row {
+    Row(class: "ruled", gap: 7) {
       CaptureStatus(data: data)
-      if !(data.paused && tab == "History" && data.recent.is_empty() && query == "") {
+      if !(data.paused && tab == "History" && data.recent.is_empty() && !filtered) {
         Button(
           if data.paused { "Resume" } else { "Pause" },
           accessibility_label: if data.paused { "Resume capture" } else { "Pause capture" },
@@ -168,11 +132,11 @@ view CaptureBar(data: Library, tab: String, query: String, count: Int, toggle: A
         )
       }
       Text(
-        if tab == "History" && query == "" { "{data.recent.len()} of {data.limit}" } else if count == 1 { "1 result" } else { "{count} results" },
+        if tab == "History" && !filtered { "{data.recent.len()} of {data.limit}" } else if count == 1 { "1 result" } else { "{count} results" },
         class: "stretch muted"
       )
       if tab == "History" && !data.recent.is_empty() {
-        Button("Clear", class: "link", on_click: clear)
+        Button("Clear", class: "secondary", on_click: clear)
       }
     }
   }

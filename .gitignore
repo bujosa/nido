@@ -8,3 +8,5 @@
 .env
 .env.*
 clips.json
+*.nido
+*.partial

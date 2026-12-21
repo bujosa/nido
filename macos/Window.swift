@@ -43,6 +43,9 @@ private final class NidoWindow: NSWindow {
       case "f":
         for id in ["search", "project-search", "link-search"] { OzUI.focus(id) }
       case "l": OzUI.activate("expand")
+      case "o":
+        if !event.isARepeat { onNavigation?("open-link") }
+      case "p": OzUI.activate("projects")
       case "n": OzUI.activate("new")
       case "1": OzUI.activate("tab-History")
       case "2": OzUI.activate("tab-Saved")
@@ -73,18 +76,23 @@ private actor PictureLoader {
 
 struct NativePanel: View {
   var body: some View {
-    OzRoot()
-      .padding(16)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .background(
-        LinearGradient(
-          colors: [
-            Color(red: 0.105, green: 0.15, blue: 0.20), Color(red: 0.056, green: 0.079, blue: 0.12),
-          ],
-          startPoint: .topLeading, endPoint: .bottomTrailing)
-      )
-      .tint(Color(red: 0.37, green: 0.88, blue: 0.79))
-      .preferredColorScheme(.dark)
+    GeometryReader { geometry in
+      let library = geometry.size.width > 500
+      OzRoot()
+        .environment(\.libraryWidth, library ? geometry.size.width : 0)
+        .environment(\.panelHeight, geometry.size.height)
+        .environment(
+          \.ozFormStyle,
+          OzFormStyle(
+            compact: !library || geometry.size.height < 620, detail: NidoStyle.detail,
+            findHint: !library || geometry.size.width > 940 ? "⌘ F" : nil)
+        )
+        .padding(library ? 0 : 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(NidoStyle.canvas)
+        .tint(NidoStyle.mint)
+        .preferredColorScheme(.dark)
+    }
   }
 }
 
@@ -104,17 +112,38 @@ final class NativeSession: NSObject, NSWindowDelegate {
   }()
   private let pictures = PictureLoader()
   private let defaults: UserDefaults
+  private let openInBrowser: (URL) -> Bool
+  let backups: BackupCoordinator
+  private var presentingDialog = false
+
+  func dialog<T>(_ show: () -> T) -> T {
+    presentingDialog = true
+    let level = window?.level
+    window?.level = .normal
+    defer {
+      presentingDialog = false
+      if let level { window?.level = level }
+      window?.makeKeyAndOrderFront(nil)
+    }
+    return show()
+  }
 
   var quick: Bool {
     get { defaults.bool(forKey: "quickMenuPrimary") }
     set { defaults.set(newValue, forKey: "quickMenuPrimary") }
   }
 
-  init(clipboard: Clipboard, defaults: UserDefaults = .standard) {
+  init(
+    clipboard: Clipboard, defaults: UserDefaults = .standard,
+    openInBrowser: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }
+  ) {
+    self.openInBrowser = openInBrowser
     self.clipboard = clipboard
     self.defaults = defaults
+    backups = BackupCoordinator(defaults: defaults)
     super.init()
-    OzUI.accent = Color(red: 0.37, green: 0.88, blue: 0.79)
+    backups.changed = { [weak self] in self?.notify() }
+    OzUI.accent = NidoStyle.mint
     OzUI.image = { [weak self] source in
       guard let self else { return nil }
       if source == "./nido.svg" || source == "./onza.svg" {
@@ -203,6 +232,9 @@ final class NativeSession: NSObject, NSWindowDelegate {
         styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered,
         defer: false)
       next.title = "Nido · Library"
+      next.titlebarAppearsTransparent = true
+      next.titlebarSeparatorStyle = .none
+      next.backgroundColor = NSColor(srgbRed: 0.079, green: 0.109, blue: 0.151, alpha: 1)
       next.collectionBehavior = [.fullScreenPrimary]
       next.contentMinSize = NSSize(width: 790, height: 485)
       next.center()
@@ -237,7 +269,7 @@ final class NativeSession: NSObject, NSWindowDelegate {
   }
 
   func windowDidResignKey(_ notification: Notification) {
-    if !wide, let window, window === notification.object as? NSWindow {
+    if !presentingDialog, !wide, let window, window === notification.object as? NSWindow {
       lastResign = Date()
       window.orderOut(nil)
     }
@@ -246,6 +278,17 @@ final class NativeSession: NSObject, NSWindowDelegate {
   func windowShouldClose(_ sender: NSWindow) -> Bool {
     dismiss()
     return false
+  }
+
+  func openLink(_ id: String) throws {
+    guard let link = clipboard.library.find(id)?.webLink else {
+      throw ClipError("This link is no longer available.")
+    }
+    guard openInBrowser(link.url) else {
+      throw ClipError("Couldn’t open this link in your browser.")
+    }
+    // Dismissal normally restores the prior app. Keep the browser in front here.
+    if !wide { window?.orderOut(nil) }
   }
 
   func dismiss() {
