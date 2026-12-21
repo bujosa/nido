@@ -19,11 +19,12 @@
   <a href="#get-started">Get started</a> ·
   <a href="#link-previews">Link previews</a> ·
   <a href="#projects">Projects</a> ·
+  <a href="#backup--restore">Backups</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
   <a href="#data-and-privacy">Privacy</a>
 </p>
 
-> Nido 0.7.0 uses native macOS controls. The screenshots below show the previous 0.6.2 interface.
+> Nido 0.9.0 brings a resizable writing area, live project previews and a new layout for settings and encrypted backups. The screenshots below show the previous 0.6.2 interface.
 
 ![Nido Library showing the Fieldnotes project, an Onza snippet and two related items](docs/images/library.png)
 
@@ -50,7 +51,9 @@ Automatic capture starts with the next copy after launch or resume. To import wh
 
 Copy a single HTTP or HTTPS URL. The menu shows a native symbol and a short label. GitHub pull requests and issues display the repository and number. Try searching for `PR #42`, `issue` or part of the original address.
 
-Click the eye or press Space on a focused menu row to preview a link. In Library, select the row. **Show URL** reveals the complete address, including query parameters and fragments. **Open in browser** opens the destination. **Copy** always preserves the original text.
+Click **↗** beside a link to open it in your default browser. Hover over the button to check the destination domain. Opening a link leaves your clipboard untouched. The compact menu closes and Library stays open.
+
+To preview a link first, click the eye or press Space on a focused menu row. In Library, select the row. **Show URL** reveals the complete address, including query parameters and fragments. **Open in browser** uses that full address. **Copy** preserves the original text.
 
 ![Nido showing a GitHub pull request and other links in Library](docs/images/links.png)
 
@@ -64,16 +67,35 @@ Press ⌘Return to save. Escape hides Nido and keeps your draft in memory while 
 
 ## Browse and search
 
-Choose **Library** or press ⌘L for a resizable window. Use the green macOS window button for full screen. Selecting a row updates the preview. **Copy** or Return copies the selection and keeps the window open. **Menu** or ⌘L returns to the compact view with the current search, project and draft.
+Choose **Library** or press ⌘L for a resizable window. The sidebar opens History, Saved, Code snippets, All items and individual projects. Use **+** beside Projects to create one or **…** to manage them. Backup settings and the capture switch stay at the bottom of the sidebar.
+
+Search in the middle column and select a row to read it on the right. **Copy** or Return copies the selection and keeps the window open. Expand the preview to focus on a single item. Use the green macOS window button for full screen. The inward arrows beside Nido or ⌘L return to the compact menu with your search, project and draft intact.
 
 **All** searches recent clips and saved items together. The other tabs and projects narrow the search. Terms can match the title, project, content or language in any order. For example, `launch shell` finds a Shell snippet named “Launch locally”. Search ignores case and common vowel accents. Image search uses metadata only.
 
+Changing tabs keeps your query and date range. The calendar offers **Today**, **7 days**, **30 days** and **Any time**. Dates use the local calendar and the time of capture or save. Older versions stored no year, so use **Any time** for those items.
+
+If a search finds no literal matches, Nido can suggest a match with one mistyped word of at least five letters. This checks titles, project names, languages, link labels and the first 160 characters of the body. Suggestions are labeled **Similar matches**. Numeric identifiers stay literal. A numbered GitHub card comes first for searches such as `PR 42` when other text also matches.
+
+## Backup & Restore
+
+1. Go to **Settings → Backup & Restore → Manage**. For Google Drive, create a private **Nido Backups** folder in **My Drive**. Choose **Use Google Drive** to find that folder in Drive for desktop. With multiple accounts or a custom location, choose the folder manually. You can also choose another local or synced folder. Nido never requests cloud credentials. Check the provider’s app for upload status.
+2. **All projects** includes empty projects and future projects. **Selected** limits the copy to named projects. Unfiled saves and clipboard history are off by default. A backup includes the selected notes, snippets, saved images and links between included items. Finder references preserve paths only. Back up their original files separately.
+3. Choose **Manual**, **Daily** or **Weekly**. **Back Up Now** creates the first dated `.nido` file and saves these choices on success. Enter a password of at least 8 characters. Keep it in a password manager available on another device. Without that password, a new Mac cannot unlock the file.
+4. Open **Restore…** and choose a trusted `.nido` file. Unlock it, review the proposed additions and confirm. Nido adds missing items, combines project names ignoring case and preserves local edits to items with the same ID. History fills only free slots, newest from the backup first. Existing preferences, clips and capture state stay in place.
+
+Daily and weekly schedules run at 24-hour and 7-day intervals while Nido is running. The app checks at launch and about every five minutes and retries failed automatic copies after an hour. A renamed or removed selected project needs attention. Review the selection and run a new backup. **Turn off** stops scheduled copies and removes their local backup key. Changes in the form take effect after a successful backup. Old copies stay in the chosen folder until you remove them, including content you later clear in Nido.
+
+The local library retains its existing format with optional recording dates and project icons. Older projects use a folder icon. Each archive uses authenticated AES-GCM records, a password-derived key (PBKDF2-HMAC-SHA256, 600,000 iterations), and a separate HKDF-SHA256 key per file. Only scheduled backups store a derived key in the Mac’s Keychain. The selected folder path and backup preferences stay in user defaults. Archive indexes are limited to 64 MiB. Images are processed individually. Restore temporarily stages validated PNGs on this Mac before committing the index.
+
+For first-time setup through a local password manager, quit Nido and launch its executable with `--setup-drive-backup`. Provide two matching lines via a private standard input pipe. Never put a password in the command line. This mode requires a single Drive account, an existing **My Drive / Nido Backups** directory and no existing backup configuration. It enables daily project-only backups, verifies the first archive in a temporary library and exits. Open Nido normally for scheduled backups.
+
 ## Projects
 
-1. Open **Saved** with ⌘2 and choose **+ New project**. Library shows the same project picker below the tabs. Enter a name of up to 60 characters and press Return. The new project opens immediately and stays available even when empty.
+1. Press **⌘P** from the main panel or click its folder button. Each card shows the project icon, item count and latest saved title when available. The shield marks projects included in the automatic schedule. In Library, larger collections use two columns. Choose **+ New project**, enter up to 60 characters, pick an icon and press Return. The new project opens immediately and stays available even when empty.
 2. Choose **+ New** in the project to start an item with that project selected. Pick a code format for a snippet. When a project is empty and you have recent clips, **Add from History** lets you name and save one directly.
-3. To file an existing item or clip, choose **Edit** or **Save**, then **Choose** beside Project. Search for a project, create one, or select **No project**. You can also type a name in the Project field. Press ⌘Return to save. Each item can belong to one project.
-4. To rename or remove a project, open the project picker under **Saved** or in Library. Click the pencil next to the name. Removing a project keeps its items under **Saved** and preserves links.
+3. To file an existing item or clip, choose **Edit** or **Save**, then click the arrow in the **Project** field. Search for a project, create one, or select **No project**. You can also type a name in the Project field. Press ⌘Return to save. Each item can belong to one project.
+4. To change an icon, rename or remove a project, open the project picker under **Saved** or in Library. Click the pencil next to the name. Removing a project keeps its items under **Saved** and preserves links.
 
 ## Related items
 
@@ -95,7 +117,9 @@ Nido removes its local PNG when the last reference in History or Saved goes away
 | --- | --- |
 | ⌘L | Switch between Menu and Library |
 | ⌘W | Close the window and keep capture running |
+| ⌘P | Open projects from the main panel |
 | ⌘F | Search clips, projects or related items |
+| ⌘O | Open the current link (preview, selection or first result) |
 | ⌘N | Create an item from the list |
 | ⌘1 / 2 / 3 / 4 | Open History, Saved, Code or All |
 | ↑ / ↓ | Move through results |
@@ -107,7 +131,7 @@ Nido removes its local PNG when the last reference in History or Saved goes away
 
 ## Quick Menu
 
-Right-click the menu bar icon to access up to ten recent clips. **Recently saved** shows up to ten saved items. Select one to copy it, then paste with ⌘V. This AppKit menu reads short labels without loading the full panel.
+Right-click the menu bar icon to access up to ten recent clips. **Recently saved** shows up to ten saved items. Select one to copy it, then paste with ⌘V. **Open in browser** lists unique web destinations from both groups when available. This AppKit menu reads short labels without loading the full panel.
 
 Turn on **Use Quick Menu by default** in Settings or the Quick Menu to swap the click actions. A normal click then opens the Quick Menu and a right-click opens the full panel. **Search Nido…** opens the panel from the Quick Menu.
 
@@ -123,7 +147,7 @@ Capture starts paused and remembers your preference. While running, Nido checks 
 
 Nido converts images and compares them with recent copies off the main thread. Copies in very quick succession may appear as a single clip. Repeating text, a file selection or an image with identical PNG bytes moves it to the top. Existing duplicates remain separate until removed. Copying a row from Nido does not add a duplicate.
 
-Nido retains the original Onza Clips bundle identifier and stores JSON and PNG files in `~/Library/Application Support/Onza Clips/` without extra encryption. The app uses no network services. It skips items marked as confidential, temporary or automatically generated. Some apps leave sensitive items unmarked. **Pause** capture before copying them.
+Nido retains the original Onza Clips bundle identifier and stores JSON and PNG files in `~/Library/Application Support/Onza Clips/` without extra encryption. Nido makes no direct network requests. A sync provider may transfer encrypted backup files you choose to put in its folder. It skips items marked as confidential, temporary or automatically generated. Some apps leave sensitive items unmarked. **Pause** capture before copying them.
 
 Supported items include plain text up to 256 KiB, links, PNG and TIFF images up to 24 megapixels and 16 MiB after PNG conversion, and Finder file references. Files must remain at their original paths. Deleting a reference leaves the file intact.
 
@@ -133,9 +157,12 @@ Nido combines Onza views and domain functions with a handwritten Swift host. The
 
 - [app.oz](src/app.oz) owns navigation and the current library snapshot. [Onza views](src/views/) define the menu, Library, editor, previews, projects, settings and confirmations.
 - [clips.oz](src/clips.oz) handles search, selection and snippet classification. [links.oz](src/links.oz) produces local link labels. Both include Onza tests.
+- [search.oz](src/search.oz) defines typo and calendar matching. [backups.oz](src/views/backups.oz) owns the backup form. [Backups](macos/Backups/) handles encryption, scheduling, Keychain, native dialogs and recovery.
+- [sidebar.oz](src/views/sidebar.oz) and [inspector.oz](src/views/inspector.oz) define the Library panes. [LibraryAppearance.swift](macos/LibraryAppearance.swift) and [LibraryControls.swift](macos/LibraryControls.swift) style these Onza views in the native host. The build names the Swift module `NidoUI` so these scoped styles can delegate to the standard controls without modifying generated files.
 - [native.oz](src/native.oz) declares typed operations. [Platform.swift](src/Platform.swift) implements them in the app process and maps results back to Onza models.
 - [macos/](macos/) contains the menu bar host, native window, clipboard monitor, image conversion, library edits and file storage. The host handles macOS events and supplies images to the generated controls.
 - [assets/](assets/) contains icons and the [asset notice](assets/NOTICE.md). [docs/images/](docs/images/) contains the earlier screenshots.
+- [BackupTests.swift](tests/BackupTests.swift) exercises encrypted files, recovery and scheduling with a temporary library and an in-memory key store.
 - [ClipboardTests.swift](tests/ClipboardTests.swift) verifies capture and persistence. [BindingTests.swift](tests/BindingTests.swift) calls generated functions against an isolated store and private pasteboard.
 
 ## Build
@@ -165,7 +192,7 @@ With `ONZA` set as above, run these checks from the repository root. ShellCheck 
 "$ONZA" verify --out target/verify
 for file in src/*.oz src/views/*.oz; do "$ONZA" fmt --check "$file" || exit 1; done
 shellcheck build.sh
-xcrun swift-format lint --strict macos/*.swift src/Platform.swift tests/*.swift
+xcrun swift-format lint --strict macos/*.swift macos/Backups/*.swift src/Platform.swift tests/*.swift
 bash build.sh test
 bash build.sh
 ```

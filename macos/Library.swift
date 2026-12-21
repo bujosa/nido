@@ -8,6 +8,7 @@ struct Clip: Codable {
   var body: String
   var language = ""
   var stamp = Clip.timestamp()
+  var recordedAt: Date? = Date()
   var image: UUID?
   var paths: [String]?
   // Optional so existing 0.1/0.2 libraries decode without a migration.
@@ -43,6 +44,16 @@ struct Clip: Codable {
       let month = Self.legacyMonths[fields[1].lowercased().replacingOccurrences(of: ".", with: "")]
     else { return stamp }
     return "\(month) \(day) · \(fields[3])"
+  }
+
+  // Before 0.8 an item had a localized month and day, but no year.
+  // Leave unknown years out of date filters rather than guessing their age.
+  func age(on now: Date = Date(), calendar: Calendar = .current) -> Int {
+    guard let date = recordedAt else { return -1 }
+    return calendar.dateComponents(
+      [.day], from: calendar.startOfDay(for: date),
+      to: calendar.startOfDay(for: now)
+    ).day ?? -1
   }
 
   // Derive a local label for a single web URL. Keep the original body for copy,
@@ -95,6 +106,9 @@ struct Library: Codable {
   var saved: [Clip] = []
   // Earlier indexes kept the project name only on each saved item.
   var projects: [String]?
+  // Existing libraries and v1 backups have no icon metadata.
+  var projectIcons: [String: String]?
+  static let icons = ["Folder", "Code", "Design", "Notes", "Web", "Launch", "Terminal", "Work"]
   // Only IDs of images previously owned by this library. Never store file paths here.
   var pendingImageRemovals: Set<UUID>?
   var limit = 100
@@ -115,7 +129,12 @@ struct Library: Codable {
     return name
   }
 
-  mutating func changeProject(from original: String?, to proposed: String?) throws {
+  mutating func changeProject(from original: String?, to proposed: String?, icon: String = "")
+    throws
+  {
+    guard icon.isEmpty || Self.icons.contains(icon) else {
+      throw ClipError("Choose a project icon.")
+    }
     var names = projectNames
     if let original {
       guard let index = names.firstIndex(of: original) else {
@@ -135,6 +154,12 @@ struct Library: Codable {
         saved[i].project = name
       }
     }
+    var icons = projectIcons ?? [:]
+    let previous = original.flatMap { icons.removeValue(forKey: $0) }
+    if let name {
+      icons[name] = icon.isEmpty ? previous : icon
+    }
+    projectIcons = icons.isEmpty ? nil : icons
     projects = names
   }
 

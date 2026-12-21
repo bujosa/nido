@@ -1,4 +1,5 @@
 import "./links"
+import "./search"
 
 model Clip {
   id: String
@@ -6,21 +7,48 @@ model Clip {
   body: String
   language: String
   stamp: String
+  age: Int
   project: String
   links: List<String>
   address: String
+}
+
+model BackupInfo {
+  folder: String
+  frequency: String
+  all_projects: Bool
+  groups: List<String>
+  unfiled: Bool
+  history: Bool
+  last: String
+  message: String
+  warning: String
+  running: Bool
+}
+
+fn no_backup() -> BackupInfo {
+  BackupInfo(folder: "", frequency: "Manual", all_projects: true, groups: [], unfiled: false, history: false, last: "", message: "", warning: "", running: false)
+}
+
+model ProjectCard {
+  name: String
+  icon: String
+  count: Int
+  latest: String
 }
 
 model Library {
   recent: List<Clip>
   saved: List<Clip>
   projects: List<String>
+  cards: List<ProjectCard>
   limit: Int
   paused: Bool
   blocked: Bool
   notice: String
   wide: Bool
   quick: Bool
+  backup: BackupInfo
 }
 
 fn editor_stats(body: String, lang: String) -> String {
@@ -102,27 +130,46 @@ fn matching_projects(groups: List<String>, query: String) -> List<String> {
 }
 
 fn includes_terms(c: Clip, terms: List<String>) -> Bool {
+  match_terms(c, terms, false)
+}
+
+fn match_terms(c: Clip, terms: List<String>, suggest: Bool) -> Bool {
   let extra = if category(c) == "link" { link_search(describe_link(c.address)) } else { "" }
   let tags = folded("{c.name} {c.project} {format_of(c)} {extra}")
   let mut body = ""
+  let mut corrected = false
   for term in terms {
     if term != "" && !tags.contains(term) {
       if body == "" { body = folded(c.body) }
-      if !body.contains(term) { return false }
+      if !body.contains(term) {
+        if !suggest || corrected || !can_suggest(term) { return false }
+        if !near_word(tags + " " + body.slice(0, 160), term) { return false }
+        corrected = true
+      }
     }
   }
   true
 }
 
-fn results(data: Library, tab: String, query: String, project: String) -> List<Clip> {
-  let items = if project != "" {
-    data.saved.filter((c) => c.project == project)
-  } else if tab == "History" { data.recent } else if tab == "Saved" { data.saved } else if tab == "All" {
-    data.saved.concat(data.recent)
+fn dated(items: List<Clip>, period: String) -> List<Clip> {
+  if period == "Any time" { return items }
+  items.filter((c) => in_date_range(c.age, period))
+}
+
+fn scoped(data: Library, tab: String, project: String, period: String) -> List<Clip> {
+  if project != "" {
+    dated(data.saved.filter((c) => c.project == project), period)
+  } else if tab == "History" { dated(data.recent, period) } else if tab == "Saved" { dated(data.saved, period) } else if tab == "All" {
+    dated(data.saved.concat(data.recent), period)
   } else {
-    let snippets = data.saved.filter((c) => category(c) == "code")
-    snippets.concat(data.recent.filter((c) => category(c) == "code" && !snippets.any((s) => s.body == c.body)))
+    // Filter before deduplication so today's copy survives an older saved version.
+    let snippets = dated(data.saved, period).filter((c) => category(c) == "code")
+    snippets.concat(dated(data.recent, period).filter((c) => category(c) == "code" && !snippets.any((s) => s.body == c.body)))
   }
+}
+
+fn results(data: Library, tab: String, query: String, project: String) -> List<Clip> {
+  let items = scoped(data, tab, project, "Any time")
   if query.trim() == "" { return items }
   let terms = folded(query.trim()).split(" ")
   items.filter((c) => includes_terms(c, terms))
@@ -131,11 +178,33 @@ fn results(data: Library, tab: String, query: String, project: String) -> List<C
 model Listing {
   items: List<Clip>
   preview: Clip
+  similar: Bool
 }
 
-fn listing(data: Library, tab: String, query: String, project: String, selection: String) -> Listing {
-  let items = results(data, tab, query, project)
-  Listing(items: items, preview: selected(items, selection))
+// Keep literal text matches, but put the numbered GitHub card first.
+fn prioritize_links(items: List<Clip>, terms: List<String>) -> List<Clip> {
+  if items.len() < 2 || (!terms.contains("pr") && !terms.contains("issue")) { return items }
+  let style = if terms.contains("pr") { "pull" } else { "issue" }
+  for term in terms {
+    let digits = if term.starts_with("#") { term.slice(1, term.len()) } else { term }
+    if digits.parse_int().unwrap_or(0) > 0 {
+      let best = items.filter((c) => c.address != "" && describe_link(c.address).style == style && describe_link(c.address).tag == "#{digits}")
+      if !best.is_empty() { return best.concat(items.filter((c) => !best.any((link) => link.id == c.id))) }
+    }
+  }
+  items
+}
+
+fn listing(data: Library, tab: String, query: String, project: String, selection: String, period: String) -> Listing {
+  let items = scoped(data, tab, project, period)
+  let terms = folded(query.trim()).split(" ")
+  let exact = if query.trim() == "" { items } else { items.filter((c) => includes_terms(c, terms)) }
+  if exact.is_empty() && terms.any((t) => can_suggest(t)) {
+    let close = items.filter((c) => match_terms(c, terms, true))
+    return Listing(items: close, preview: selected(close, selection), similar: !close.is_empty())
+  }
+  let ranked = prioritize_links(exact, terms)
+  Listing(items: ranked, preview: selected(ranked, selection), similar: false)
 }
 
 fn adjacent(items: List<Clip>, id: String, forward: Bool) -> String {
@@ -162,7 +231,7 @@ fn selected(items: List<Clip>, id: String) -> Clip {
 }
 
 fn empty_clip() -> Clip {
-  Clip(id: "", name: "", body: "", language: "", stamp: "", project: "", links: [], address: "")
+  Clip(id: "", name: "", body: "", language: "", stamp: "", age: 0, project: "", links: [], address: "")
 }
 
 fn connected(data: Library, item: Clip) -> List<Clip> {
@@ -202,15 +271,15 @@ test "Detect snippets and respect the chosen format" {
   assert detect_language("  SELECT a FROM b") == "SQL"
   assert detect_language("const n = 2") == "JavaScript"
   assert detect_language("Shopping list") == "Plain text"
-  assert category(Clip(id: "1", name: "", body: "fn hello()", language: "Plain text", stamp: "", project: "", links: [], address: "")) == "text"
-  assert category(Clip(id: "2", name: "", body: "https://example.org", language: "", stamp: "", project: "", links: [], address: "example.org")) == "link"
+  assert category(Clip(id: "1", name: "", body: "fn hello()", language: "Plain text", stamp: "", age: 0, project: "", links: [], address: "")) == "text"
+  assert category(Clip(id: "2", name: "", body: "https://example.org", language: "", stamp: "", age: 0, project: "", links: [], address: "example.org")) == "link"
 }
 
 test "Search title, contents and language without duplicating saved code" {
-  let first = Clip(id: "1", name: "", body: "git status", language: "", stamp: "", project: "", links: [], address: "")
-  let saved = Clip(id: "2", name: "My repo", body: "git status", language: "Shell", stamp: "", project: "", links: [], address: "")
-  let other = Clip(id: "3", name: "", body: "Hello", language: "", stamp: "", project: "", links: [], address: "")
-  let data = Library(recent: [other, first], saved: [saved], projects: [], limit: 10, paused: false, blocked: false, notice: "", wide: false, quick: false)
+  let first = Clip(id: "1", name: "", body: "git status", language: "", stamp: "", age: 0, project: "", links: [], address: "")
+  let saved = Clip(id: "2", name: "My repo", body: "git status", language: "Shell", stamp: "", age: 9, project: "", links: [], address: "")
+  let other = Clip(id: "3", name: "", body: "Hello", language: "", stamp: "", age: 0, project: "", links: [], address: "")
+  let data = Library(recent: [other, first], saved: [saved], projects: [], cards: [], limit: 10, paused: false, blocked: false, notice: "", wide: false, quick: false, backup: no_backup())
   assert latest_id(data) == other.id
   assert adjacent(data.recent, "", true) == other.id
   assert adjacent(data.recent, other.id, true) == first.id
@@ -224,6 +293,8 @@ test "Search title, contents and language without duplicating saved code" {
   assert results(data, "Code", "", "").len() == 1
   assert results(data, "Code", "SHELL", "")[0].id == "2"
   assert results(data, "History", "repo", "").is_empty()
+  assert listing(data, "Code", "status", "", "", "Today").preview.id == first.id
+  assert listing(data, "Code", "status", "", "", "30 days").preview.id == saved.id
 }
 
 test "Show the correct count for notes and snippets" {
@@ -251,25 +322,29 @@ test "Find empty projects and prevent duplicate names while allowing case change
 }
 
 test "Match terms across fields, filter by project and follow links" {
-  let a = Clip(id: "a", name: "Résumé", body: "git status", language: "Shell", stamp: "", project: "Café", links: ["b"], address: "")
-  let b = Clip(id: "b", name: "Other", body: "test", language: "Plain text", stamp: "", project: "Demo", links: ["a"], address: "")
-  let c = Clip(id: "c", name: "", body: "cliché", language: "", stamp: "", project: "", links: [], address: "")
-  let data = Library(recent: [c], saved: [a, b], projects: ["Café", "Demo", "Empty"], limit: 10, paused: false, blocked: false, notice: "", wide: true, quick: false)
+  let a = Clip(id: "a", name: "Résumé", body: "git status", language: "Shell", stamp: "", age: 0, project: "Café", links: ["b"], address: "")
+  let b = Clip(id: "b", name: "Other", body: "test", language: "Plain text", stamp: "", age: 0, project: "Demo", links: ["a"], address: "")
+  let c = Clip(id: "c", name: "", body: "cliché", language: "", stamp: "", age: 0, project: "", links: [], address: "")
+  let data = Library(recent: [c], saved: [a, b], projects: ["Café", "Demo", "Empty"], cards: [], limit: 10, paused: false, blocked: false, notice: "", wide: true, quick: false, backup: no_backup())
   assert results(data, "All", "status  CAFE resume shell", "")[0].id == "a"
   assert results(data, "All", "Cliche", "")[0].id == "c"
   assert results(data, "Saved", "status", "Demo").is_empty()
   assert results(data, "Saved", "", "Café").len() == 1
   assert results(data, "Saved", "", "Empty").is_empty()
+  assert listing(data, "All", "resuem shell", "", "", "Today").similar
+  assert listing(data, "All", "resuem shell", "", "", "Today").preview.id == "a"
+  assert !listing(data, "All", "resume", "", "", "Today").similar
+  assert listing(data, "All", "resuem", "Demo", "", "Any time").items.is_empty()
   assert connected(data, b)[0].id == "a"
   assert selected(data.saved, "b").id == "b"
   assert selected(data.saved, "unknown").id == "a"
   assert selected([], "a").id == ""
-  assert listing(data, "All", "cliche", "", "a").preview.id == "c"
-  assert listing(data, "Saved", "zzz", "", "b").preview.id == ""
+  assert listing(data, "All", "cliche", "", "a", "Any time").preview.id == "c"
+  assert listing(data, "Saved", "zzz", "", "b", "Any time").preview.id == ""
 }
 
 test "Search link labels while preserving saved titles and original URLs" {
-  let link = Clip(id: "1", name: "Review", body: "https://github.com/fieldnotes/atlas/pull/42?view=files", language: "Plain text", stamp: "", project: "Studio", links: [], address: "github.com/fieldnotes/atlas/pull/42")
+  let link = Clip(id: "1", name: "Review", body: "https://github.com/fieldnotes/atlas/pull/42?view=files", language: "Plain text", stamp: "", age: 0, project: "Studio", links: [], address: "github.com/fieldnotes/atlas/pull/42")
   assert headline(link) == "Review"
   assert row_label(link, false).subtitle == "fieldnotes/atlas #42  ·  Studio"
   assert includes_terms(link, ["pr", "#42", "atlas", "request", "review", "studio"])

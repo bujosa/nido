@@ -10,12 +10,14 @@ case "$mode" in
 esac
 "$onza" build --target appkit --out "$out"
 kit="$out/appkit"
-options=(-swift-version 6 -target "$(uname -m)-apple-macosx14.0" -warnings-as-errors)
-library=(macos/Library.swift macos/LibraryEdits.swift macos/LibraryStore.swift macos/ImageCapture.swift macos/Clipboard.swift)
-sources=("${library[@]}" macos/Window.swift "$kit/Program.swift" "$kit/Runtime.swift" "$kit/Controls.swift" "$kit/Source.swift" "$kit/Binding0.swift")
+options=(-module-name NidoUI -swift-version 6 -target "$(uname -m)-apple-macosx14.0" -warnings-as-errors)
+library=(macos/Library.swift macos/LibraryEdits.swift macos/LibraryStore.swift macos/ImageCapture.swift macos/Clipboard.swift macos/Backups/Backup{Scope,Key,Archive,Schedule}.swift macos/Backups/Drive.swift)
+sources=("${library[@]}" macos/Window.swift macos/LibraryAppearance.swift macos/LibraryControls.swift macos/SheetAppearance.swift macos/FieldControls.swift macos/Backups/BackupDialogs.swift "$kit/Program.swift" "$kit/Runtime.swift" "$kit/Controls.swift" "$kit/Source.swift" "$kit/Binding0.swift")
 if [[ "$mode" == test ]]; then
   swiftc "${options[@]}" "${library[@]}" tests/ClipboardTests.swift -o "$out/clipboard-tests"
   "$out/clipboard-tests"
+  swiftc "${options[@]}" "${library[@]}" tests/BackupTests.swift -o "$out/backup-tests"
+  "$out/backup-tests"
   swiftc "${options[@]}" -D ONZA_TEST "${sources[@]}" "$kit/Host.swift" -o "$out/domain-tests"
   "$out/domain-tests"
   swiftc "${options[@]}" "${sources[@]}" tests/BindingTests.swift -o "$out/binding-tests"
@@ -37,8 +39,8 @@ cat > "$contents/Info.plist" <<'PLIST'
 <key>CFBundleIconFile</key><string>Nido.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
-<key>CFBundleVersion</key><string>11</string>
-<key>CFBundleShortVersionString</key><string>0.7.0</string>
+<key>CFBundleVersion</key><string>17</string>
+<key>CFBundleShortVersionString</key><string>0.9.0</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSPasteboardUsageDescription</key><string>Nido reads your clipboard to keep a local history of items you copy.</string>
