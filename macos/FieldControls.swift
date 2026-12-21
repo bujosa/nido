@@ -1,92 +1,8 @@
 import SwiftUI
 
-private struct FieldFocus: PreferenceKey {
-  static let defaultValue = false
-  static func reduce(value: inout Bool, nextValue: () -> Bool) {
-    value = value || nextValue()
-  }
-}
-
-struct FieldBorder: ViewModifier {
-  @State private var focused = false
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  func body(content: Content) -> some View {
-    let outline = RoundedRectangle(cornerRadius: 9)
-    content.onPreferenceChange(FieldFocus.self) { focused = $0 }
-      .background(.white.opacity(0.052), in: outline)
-      .overlay(
-        outline.strokeBorder(
-          focused ? NidoStyle.mint : .white.opacity(0.19), lineWidth: focused ? 1.5 : 1)
-      )
-      .animation(reduceMotion ? nil : .easeOut(duration: 0.13), value: focused)
-  }
-}
-
-private struct EntryField: View {
-  @Environment(\.libraryWidth) private var width
-  @Environment(\.panelHeight) private var height
-  @FocusState private var focused: Bool
-  @Binding var text: String
-  let id: String
-  let label: String
-  let hint: String
-  let style: String
-  let submit: @MainActor () async -> Void
-
-  private var search: Bool { id == "search" || id.hasSuffix("-search") }
-  private var title: Bool { style == "title-input" }
-  private var tight: Bool { width == 0 || height < 620 }
-
-  private var field: some View {
-    TextField(
-      "", text: $text, prompt: Text(verbatim: hint).foregroundStyle(NidoStyle.detail.opacity(0.83))
-    )
-    .textFieldStyle(.plain)
-    .font(.system(size: title ? (tight ? 16 : 18) : 14, weight: title ? .medium : .regular))
-    .focused($focused)
-    .preference(key: FieldFocus.self, value: focused)
-    .accessibilityIdentifier(id).accessibilityLabel(label)
-    .onSubmit { Task { await submit() } }
-    .onAppear { OzUI.mount(id) }
-    .onDisappear { OzUI.unmount(id) }
-    .onReceive(NotificationCenter.default.publisher(for: OzUI.focusEvent)) { note in
-      if note.object as? String == id { focused = true }
-    }
-  }
-
-  @ViewBuilder var body: some View {
-    if style == "embedded" {
-      field
-    } else {
-      HStack(spacing: 8) {
-        if search {
-          Image(systemName: "magnifyingglass").foregroundStyle(NidoStyle.detail)
-            .accessibilityHidden(true)
-        }
-        field
-        if id == "search" && text.isEmpty && (width == 0 || width > 940) {
-          Text("⌘ F").font(.caption.weight(.medium)).foregroundStyle(NidoStyle.detail)
-            .padding(.horizontal, 5).padding(.vertical, 3)
-            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
-            .accessibilityHidden(true)
-        }
-      }
-      .padding(.horizontal, title ? 15 : 11)
-      .frame(height: title ? (tight ? 43 : 51) : 38)
-      .modifier(FieldBorder())
-      .contentShape(Rectangle()).onTapGesture { focused = true }
-    }
-  }
-}
-
-@MainActor protocol EntryControls: View {}
-extension oz_Nido: EntryControls {}
-extension oz_Projects: EntryControls {}
-extension oz_RelatedItems: EntryControls {}
-extension oz_HistoryPicker: EntryControls {}
-extension oz_ItemEditor: EntryControls {}
-
-extension EntryControls {
+// Keep only app-specific decoration here. Onza owns field behavior, focus,
+// native selection and the source editor.
+extension oz_ItemEditor {
   // swift-format-ignore: AlwaysUseLowerCamelCase
   @ViewBuilder func OzInput(
     _ value: Binding<String>, _ multi: Bool, _ id: String, _ label: String,
@@ -104,29 +20,8 @@ extension EntryControls {
           RoundedRectangle(cornerRadius: 9).strokeBorder(.white.opacity(0.10)).allowsHitTesting(
             false))
     } else {
-      EntryField(text: value, id: id, label: label, hint: hint, style: classes, submit: submit)
+      NidoUI.OzInput(value, multi, id, label, hint, classes, submit)
     }
-  }
-}
-
-extension oz_ItemEditor {
-  // swift-format-ignore: AlwaysUseLowerCamelCase
-  func OzSelect(_ value: Binding<String>, _ options: [String], _ label: String) -> some View {
-    Menu {
-      Picker(label, selection: value) {
-        ForEach(options, id: \.self) { Text(verbatim: $0).tag($0) }
-      }.pickerStyle(.inline).labelsHidden()
-    } label: {
-      HStack {
-        Text(verbatim: value.wrappedValue).font(.system(size: 14)).lineLimit(1)
-        Spacer(minLength: 0)
-        Image(systemName: "chevron.down").font(.system(size: 13, weight: .medium))
-          .accessibilityHidden(true)
-      }.frame(maxWidth: .infinity, minHeight: 36).contentShape(Rectangle())
-    }
-    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .accessibilityLabel(label).accessibilityValue(value.wrappedValue)
   }
 }
 
@@ -136,16 +31,7 @@ extension SheetLayout {
     _ title: String, _ classes: String, _ active: Bool, _ id: String, _ label: String,
     _ action: @escaping @MainActor () async -> Void
   ) -> some View {
-    if classes == "toggle" {
-      Toggle(
-        label,
-        isOn: Binding(
-          get: { active },
-          set: { next in
-            if next != active { Task { await action() } }
-          })
-      ).labelsHidden().toggleStyle(.switch).accessibilityLabel(label)
-    } else if classes == "commit" || classes == "cancel" {
+    if classes == "commit" || classes == "cancel" {
       SheetAction(
         title: title, label: label, command: id, primary: classes == "commit", action: action)
     } else if classes.hasPrefix("icon-option ") {
@@ -158,9 +44,7 @@ extension SheetLayout {
       .buttonStyle(IconChoiceStyle(selected: active))
       .accessibilityAddTraits(active ? .isSelected : []).accessibilityLabel(label).help(label)
     } else {
-      let style = classes == "tab" && active ? "tab primary" : classes
-      NidoUI.OzButton(title, style, active, id, label, action)
-        .accessibilityAddTraits(classes == "tab" && active ? .isSelected : [])
+      NidoUI.OzButton(title, classes, active, id, label, action)
     }
   }
 }

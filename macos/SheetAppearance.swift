@@ -69,7 +69,7 @@ private struct SheetSurface: ViewModifier {
         .padding(.top, spacing - 6)
     case "field-shell":
       content.padding(.horizontal, 11).frame(maxWidth: .infinity, minHeight: tight ? 38 : 44)
-        .modifier(FieldBorder())
+        .modifier(OzFieldBorder())
     case "segments":
       content.padding(3).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 11))
         .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(NidoStyle.line))
@@ -106,7 +106,6 @@ extension oz_HistoryPicker: SheetLayout {}
 extension oz_Settings: SheetLayout {}
 extension oz_BackupSettings: SheetLayout {}
 extension oz_BackupLayout: SheetLayout {}
-extension oz_BackupToggle: SheetLayout {}
 extension oz_Detail: SheetLayout {}
 extension oz_RelatedItems: SheetLayout {}
 extension oz_Confirmation: SheetLayout {}

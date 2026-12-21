@@ -68,9 +68,9 @@ view Settings(
               Row(gap: 10) {
                 Text("", class: "tile symbol:bolt.fill blue")
                 Text("Quick Menu by default", class: "headline stretch")
-                Button(
-                  if data.quick { "On" } else { "Off" }, class: "toggle", accessibility_label: "Use Quick Menu by default",
-                  active: data.quick, disabled: busy, on_click: toggle_quick
+                Checkbox(
+                  checked: data.quick, class: "switch label-hidden", label: "Use Quick Menu by default",
+                  disabled: busy, on_change: (value) => { if !busy && value != data.quick { toggle_quick() } }
                 )
               }
               Text(

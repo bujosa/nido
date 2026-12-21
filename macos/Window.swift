@@ -81,6 +81,12 @@ struct NativePanel: View {
       OzRoot()
         .environment(\.libraryWidth, library ? geometry.size.width : 0)
         .environment(\.panelHeight, geometry.size.height)
+        .environment(
+          \.ozFormStyle,
+          OzFormStyle(
+            compact: !library || geometry.size.height < 620, detail: NidoStyle.detail,
+            findHint: !library || geometry.size.width > 940 ? "⌘ F" : nil)
+        )
         .padding(library ? 0 : 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(NidoStyle.canvas)

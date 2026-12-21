@@ -111,7 +111,7 @@ view ItemEditor(
                 Text("Format", class: "field-label")
                 Row(class: "field-shell", gap: 8) {
                   Text("", class: if !code { "symbol:doc.text blue" } else if lang == "Shell" { "symbol:terminal" } else { "symbol:chevron.left.forwardslash.chevron.right purple" })
-                  Select(value: bind lang, options: languages, label: "Format")
+                  Select(value: bind lang, options: languages, label: "Format", class: "embedded", control_id: "format")
                 }
               }
             }

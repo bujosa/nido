@@ -108,7 +108,7 @@ view RelatedItems(data: Library, error: String, current: Clip, busy: Bool, back:
   render {
     Sheet(page: "links", heading: "Link items", data: data, error: error, back: back, resize: resize) {
       Row {
-        Input(value: bind query, control_id: "link-search", label: "Search saved items", placeholder: "Search saved items…")
+        Input(value: bind query, kind: "search", control_id: "link-search", label: "Search saved items", placeholder: "Search saved items…")
       }
       Column(class: "scroll stretch fill", gap: 6, key: "links") {
         Row(gap: 8) {

@@ -156,6 +156,7 @@ Supported items include plain text up to 256 KiB, links, PNG and TIFF images up 
 Nido combines Onza views and domain functions with a handwritten Swift host. The Onza compiler generates additional Swift for the native controls. The build keeps those generated files under `target/` and ships one executable.
 
 - [app.oz](src/app.oz) owns navigation and the current library snapshot. [Onza views](src/views/) define the menu, Library, editor, previews, projects, settings and confirmations.
+- The [editor](src/views/editor.oz), [settings](src/views/settings.oz) and [backup options](src/views/backups.oz) use Onza’s native fields, switches and selectors. [FieldControls.swift](macos/FieldControls.swift) supplies Nido-specific styling for the editor and action buttons.
 - [clips.oz](src/clips.oz) handles search, selection and snippet classification. [links.oz](src/links.oz) produces local link labels. Both include Onza tests.
 - [search.oz](src/search.oz) defines typo and calendar matching. [backups.oz](src/views/backups.oz) owns the backup form. [Backups](macos/Backups/) handles encryption, scheduling, Keychain, native dialogs and recovery.
 - [sidebar.oz](src/views/sidebar.oz) and [inspector.oz](src/views/inspector.oz) define the Library panes. [LibraryAppearance.swift](macos/LibraryAppearance.swift) and [LibraryControls.swift](macos/LibraryControls.swift) style these Onza views in the native host. The build names the Swift module `NidoUI` so these scoped styles can delegate to the standard controls without modifying generated files.
@@ -167,7 +168,7 @@ Nido combines Onza views and domain functions with a handwritten Swift host. The
 
 ## Build
 
-Use macOS 14 or later, Xcode with Swift 6 and the macOS 15.4 SDK or newer. You need access to the Onza compiler with the AppKit target. The original Onza 1.9.0 release predates this target. Build the compiler with `cargo build --release --bin onza` in its checkout, then run the following commands in the Nido repository.
+Use macOS 14 or later, Xcode with Swift 6 and the macOS 15.4 SDK or newer. You need access to the Onza compiler with AppKit support for native `Checkbox`, `OzFormStyle` and embedded selectors. The original Onza 1.9.0 release predates this target. Build the compiler with `cargo build --release --bin onza` in its checkout, then run the following commands in the Nido repository.
 
 ```sh
 export ONZA=/absolute/path/to/onza/target/release/onza

@@ -104,7 +104,7 @@ view Projects(
                 )
               }
               Input(
-                value: bind project_name, label: "Project name", placeholder: "e.g. Website redesign",
+                value: bind project_name, class: "field", label: "Project name", placeholder: "e.g. Website redesign",
                 control_id: "project-name", disabled: busy, on_submit: submit_project
               )
               if duplicate_project {
@@ -146,7 +146,7 @@ view Projects(
         }
       } else {
         Row(gap: 8) {
-          Input(value: bind query, control_id: "project-search", label: "Search projects", placeholder: "Search projects…")
+          Input(value: bind query, kind: "search", control_id: "project-search", label: "Search projects", placeholder: "Search projects…")
           if query != "" { Button("Clear search", class: "symbol:xmark.circle.fill", on_click: () => { query = "" }) }
           Button("+ New project", class: "commit", on_click: () => start_project(""))
         }
@@ -200,7 +200,7 @@ view HistoryPicker(data: Library, error: String, group: String, back: Action, re
   render {
     Sheet(page: "from-history", heading: "Add from History", data: data, error: error, back: back, resize: resize) {
       Row {
-        Input(value: bind query, control_id: "project-search", label: "Search history", placeholder: "Search history…")
+        Input(value: bind query, kind: "search", control_id: "project-search", label: "Search history", placeholder: "Search history…")
       }
       Column(class: "scroll stretch fill", gap: 5) {
         Row(gap: 8) {

@@ -293,7 +293,7 @@ view Nido() uses [ui, desktop.menubar, client.clips] {
               if error != "" || data.notice != "" || data.blocked { Notice(data: data, error: error) }
               Row(class: if data.wide { "search-tools" } else { "" }) {
                 Input(
-                  value: bind query, control_id: "search", label: "Search by title, project, content or language",
+                  value: bind query, kind: "search", class: "find", control_id: "search", label: "Search by title, project, content or language",
                   placeholder: if tab == "All" { "Search your library…" } else { "Search {scope_title}…" }
                 )
                 if query != "" {

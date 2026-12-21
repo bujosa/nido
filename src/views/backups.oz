@@ -15,18 +15,6 @@ fn backup_label(info: BackupInfo) -> String {
   "{info.frequency} · {info.last}"
 }
 
-view BackupToggle(title: String, selected: Bool, flip: Action) uses [ui] {
-  render {
-    Row(gap: 8) {
-      Text(title, class: "stretch")
-      Button(
-        if selected { "On" } else { "Off" }, class: "toggle", active: selected,
-        accessibility_label: title, on_click: flip
-      )
-    }
-  }
-}
-
 view BackupLayout(wide: Bool) uses [ui] {
   render {
     if wide {
@@ -166,8 +154,14 @@ view BackupSettings(
               }
               Text("Only links between included items are saved.", class: "helper")
             }
-            BackupToggle(title: "Saved without a project", selected: unfiled, flip: () => { if !working { unfiled = !unfiled } })
-            BackupToggle(title: "Clipboard history", selected: history, flip: () => { if !working { history = !history } })
+            Row(gap: 8) {
+              Text("Saved without a project", class: "stretch")
+              Checkbox(checked: bind unfiled, class: "switch label-hidden", label: "Saved without a project", disabled: working)
+            }
+            Row(gap: 8) {
+              Text("Clipboard history", class: "stretch")
+              Checkbox(checked: bind history, class: "switch label-hidden", label: "Clipboard history", disabled: working)
+            }
             if history { Text("History can contain sensitive text. Clearing it later won’t change existing backups.", class: "helper") }
           }
           Column(class: "section-card", gap: 11) {
