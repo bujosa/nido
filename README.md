@@ -199,3 +199,7 @@ bash build.sh
 ```
 
 `verify` runs the pure Onza tests and emits sources. `bash build.sh test` also compiles the generated views with the native adapter and runs the clipboard and binding tests. Those tests use temporary directories and private pasteboards. They leave the active clipboard and library alone.
+
+## License
+
+MIT. See [LICENSE](LICENSE). The bundled icons are covered by the [asset notice](assets/NOTICE.md).
